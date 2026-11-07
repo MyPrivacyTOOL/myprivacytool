@@ -48,7 +48,7 @@ const DPA = () => {
                 .
               </p>
               <p className="mt-4 text-sm text-muted-foreground">
-                Last updated: October 2026. Template summary; not legal advice.
+                Last updated: November 2026. Template summary; not legal advice.
               </p>
             </div>
 
