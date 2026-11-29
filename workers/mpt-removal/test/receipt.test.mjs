@@ -48,17 +48,20 @@ test('receipt for a case that ends unknown or still_listed is unconfirmed, says 
   assert.doesNotMatch(JSON.stringify(sl), /removed/i);
 });
 
-test('only a latest check that names both signals prints removed; a stored removed state alone is downgraded', () => {
+test('only a latest check that names both signals is verified clean; a stored removed state alone is downgraded', () => {
   const good = buildReceipt({ caseRow: baseCase('removed'), checks: [REMOVED_CHECK], evidence: AFTER });
-  assert.equal(good.status, 'removed');
-  assert.deepEqual(good.recheck_dates.scheduled, []);
+  assert.equal(good.status, 'verified_clean');
+  assert.deepEqual(good.recheck_dates.scheduled, ['2026-01-31T00:00:00.000Z']); // removed is not the end: T+30 is next
   assert.deepEqual(good.checks[0].signals, ['page_content', 'search_result']);
   for (const bad of [
     { ...REMOVED_CHECK, signals: ['page_content'] },
     { ...REMOVED_CHECK, signals: ['page_content', 'page_content'] },
     { ...REMOVED_CHECK, signals: [] },
     { ...REMOVED_CHECK, verdict: 'unknown' },
-  ]) assert.equal(receiptStatus(baseCase('removed'), [bad]), 'unconfirmed', JSON.stringify(bad));
+  ]) {
+    assert.equal(receiptStatus(baseCase('removed'), [bad]), 'unconfirmed', JSON.stringify(bad));
+    assert.doesNotMatch(buildReceipt({ caseRow: baseCase('removed'), checks: [bad], evidence: [] }).headline, /removed/i, JSON.stringify(bad));
+  }
   assert.equal(receiptStatus(baseCase('removed'), []), 'unconfirmed');
 });
 
@@ -109,4 +112,79 @@ test('page output escapes markup from stored values', async () => {
   const html = renderReceiptHtml(signed, await verifyReceipt(signed, trusted));
   assert.doesNotMatch(html, /<script>alert/);
   assert.match(html, /&lt;script&gt;/);
+});
+
+// ---------- decision 7 (MPC-11667c): three dates, never a standing "removed"; a re-listing is renderable ----------
+
+const CLEAN_1 = { check_index: 1, checked_at: '2026-01-15T06:00:00.000Z', verdict: 'removed', signals: ['page_content', 'search_result'] };
+const CLEAN_2 = { check_index: 2, checked_at: '2026-01-31T06:00:00.000Z', verdict: 'removed', signals: ['page_content', 'search_result'] };
+const LISTED_3 = { check_index: 3, checked_at: '2026-02-28T06:00:00.000Z', verdict: 'listed', signals: [] };
+
+test('a removed case renders three dates: removed on, last verified clean, next check', async () => {
+  const receipt = buildReceipt({ caseRow: baseCase('removed', { next_check_at: '2026-02-28T00:00:00.000Z' }), checks: [CLEAN_1, CLEAN_2], evidence: AFTER });
+  assert.equal(receipt.status, 'verified_clean');
+  assert.deepEqual(receipt.dates, { first_clean_on: CLEAN_1.checked_at, last_verified_clean: CLEAN_2.checked_at, next_check: '2026-02-28T00:00:00.000Z' });
+  assert.equal(receipt.headline, 'removed on 15 Jan 2026 · last verified clean 31 Jan 2026 · next check 28 Feb 2026');
+  const signed = await signReceipt(receipt, key);
+  const html = renderReceiptHtml(signed, await verifyReceipt(signed, trusted));
+  assert.match(html, /removed on 15 Jan 2026 · last verified clean 31 Jan 2026 · next check 28 Feb 2026/);
+  assert.doesNotMatch(html, /Status: removed/i);
+  assert.doesNotMatch(html, /<p class="status">removed<\/p>/i);
+});
+
+test('the next check falls back to the schedule when the case row has no next_check_at, and a closed case has none', () => {
+  const open = buildReceipt({ caseRow: baseCase('removed'), checks: [CLEAN_1], evidence: AFTER });
+  assert.equal(open.dates.next_check, '2026-01-31T00:00:00.000Z');
+  const closed = buildReceipt({ caseRow: baseCase('removed', { is_open: false, next_check_at: '2026-01-31T00:00:00.000Z' }), checks: [CLEAN_1], evidence: AFTER });
+  assert.equal(closed.dates.next_check, null);
+  assert.deepEqual(closed.recheck_dates.scheduled, []);
+  assert.match(closed.headline, /no further check scheduled/);
+});
+
+test('the removal date is the first check of the CURRENT clean run: a re-listing and a second removal start it again', () => {
+  const again = { check_index: 4, checked_at: '2026-03-15T06:00:00.000Z', verdict: 'removed', signals: ['page_content', 'search_result'] };
+  const r = buildReceipt({ caseRow: baseCase('removed', { next_check_at: '2026-03-31T00:00:00.000Z' }), checks: [CLEAN_1, CLEAN_2, LISTED_3, again], evidence: AFTER });
+  assert.equal(r.status, 'verified_clean');
+  assert.deepEqual([r.dates.first_clean_on, r.dates.last_verified_clean], [again.checked_at, again.checked_at]);
+  assert.equal(r.headline, 'removed on 15 Mar 2026 · last verified clean 15 Mar 2026 · next check 31 Mar 2026');
+});
+
+test('a removed -> re-listed flip renders "re-listed — re-filing" and no standing removed status', async () => {
+  const r = buildReceipt({ caseRow: baseCase('submitting'), checks: [CLEAN_1, CLEAN_2, LISTED_3], evidence: AFTER });
+  assert.equal(r.status, 'relisted');
+  assert.equal(r.headline, 're-listed — re-filing');
+  assert.match(r.statement, /found again/);
+  const signed = await signReceipt(r, key);
+  const html = renderReceiptHtml(signed, await verifyReceipt(signed, trusted));
+  assert.match(html, /re-listed — re-filing/);
+  assert.doesNotMatch(html, /removed on/i);
+  // still_listed (the check's own word) reads the same; a case that never was clean is just unconfirmed
+  assert.equal(buildReceipt({ caseRow: baseCase('still_listed'), checks: [CLEAN_1, LISTED_3], evidence: [] }).headline, 're-listed — re-filing');
+  assert.equal(buildReceipt({ caseRow: baseCase('submitting'), checks: [{ ...LISTED_3, check_index: 1 }], evidence: [] }).status, 'unconfirmed');
+  // handed to a person: the receipt says so instead of promising a re-filing
+  assert.equal(buildReceipt({ caseRow: baseCase('human_required'), checks: [CLEAN_1, LISTED_3], evidence: [] }).headline, 're-listed — a person is handling it');
+});
+
+test('a submitted case says unconfirmed with its next check, and "removed" appears nowhere in the signed receipt', async () => {
+  const r = buildReceipt({ caseRow: baseCase('submitted'), checks: [], evidence: BEFORE });
+  assert.equal(r.status, 'unconfirmed');
+  assert.equal(r.headline, 'unconfirmed · next check 15 Jan 2026');
+  assert.deepEqual(r.dates, { first_clean_on: null, last_verified_clean: null, next_check: '2026-01-15T00:00:00.000Z' });
+  const signed = await signReceipt(r, key);
+  assert.doesNotMatch(JSON.stringify(signed), /removed/i);
+  assert.doesNotMatch(renderReceiptHtml(signed, await verifyReceipt(signed, trusted)), /removed/i);
+});
+
+test('a tampered evidence hash or date breaks the signature of a three-date receipt', async () => {
+  const signed = await signReceipt(buildReceipt({ caseRow: baseCase('removed', { next_check_at: '2026-02-28T00:00:00.000Z' }), checks: [CLEAN_1, CLEAN_2], evidence: AFTER }), key);
+  assert.equal((await verifyReceipt(signed, trusted)).signature_valid, true);
+  const hash = structuredClone(signed);
+  hash.report.evidence[0].sha256 = sha('swapped');
+  assert.equal((await verifyReceipt(hash, trusted)).signature_valid, false);
+  const date = structuredClone(signed);
+  date.report.dates.last_verified_clean = '2026-02-27T06:00:00.000Z';
+  assert.equal((await verifyReceipt(date, trusted)).signature_valid, false);
+  const head = structuredClone(signed);
+  head.report.headline = 'removed on 15 Jan 2026 · last verified clean 27 Feb 2026 · next check 28 Feb 2026';
+  assert.equal((await verifyReceipt(head, trusted)).signature_valid, false);
 });

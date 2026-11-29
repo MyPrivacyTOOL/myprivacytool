@@ -131,8 +131,11 @@ select pg_temp.assert((select count(*) = 2 from public.removal_events), 'both ev
 select pg_temp.assert(not exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'removal_events' and (column_name ~* '(^|_)(user|email|mail|url|ip)(_|$)' or udt_name = 'inet')), 'the log holds no person, address or URL');
 
 -- ===== 8. an open case survives the purge; a closed one does not block it =====
--- scan A1 has an open case (c1, state human_required above), A2 a closed one (c2 -> removed), A3 none.
-update public.removal_tasks set state = 'removed' where id = '11667000-0000-0000-0000-0000000000c2';
+-- MPC-11667c (decision 7) changed what "open" means: is_open, not a list of state names. The re-applications of the first migration above put its state-based
+-- mpt_scan_is_kept back, so apply the addendum again before this section (the real order on live: 040000, then 070000). Its own test is mpc-11667c-lifecycle-is-open.test.sql.
+\i supabase/migrations/20261129070000_mpc_11667c_lifecycle_is_open.sql
+-- scan A1 has an open case (c1, state human_required above), A2 a closed one (c2: removed AND closed), A3 none.
+update public.removal_tasks set state = 'removed', is_open = false, closed_at = now(), closed_reason = 'cancelled' where id = '11667000-0000-0000-0000-0000000000c2';
 select pg_temp.assert((select public.mpt_scan_is_kept(s) from public.scans s where s.id = '11667000-0000-0000-0000-0000000000a1'), 'open case: the scan counts as kept');
 select pg_temp.assert(not (select public.mpt_scan_is_kept(s) from public.scans s where s.id = '11667000-0000-0000-0000-0000000000a2'), 'closed case: the scan is not kept');
 select pg_temp.assert(not (select public.mpt_scan_is_kept(s) from public.scans s where s.id = '11667000-0000-0000-0000-0000000000a3'), 'no case: the scan is not kept');
@@ -148,24 +151,25 @@ begin
   perform pg_temp.assert(not exists (select 1 from public.removal_tasks where id = '11667000-0000-0000-0000-0000000000c2'), 'the closed case went with its scan');
   perform pg_temp.assert((r->>'scans')::int = 2, 'exactly two scans were purged: ' || r::text);
 end $$;
--- every non-closed state holds the scan; both closed states release it
+-- MPC-11667c: while the case is open EVERY state holds the scan, removed and still_listed included; closing it (not a state) is what releases the scan
 do $$
-declare st text; got boolean;
+declare st text;
 begin
-  foreach st in array array['queued','discovering','found','submitting','awaiting_email','submitted','recheck_due','blocked','human_required'] loop
+  foreach st in array array['queued','discovering','found','submitting','awaiting_email','submitted','recheck_due','removed','still_listed','blocked','human_required'] loop
     update public.removal_tasks set state = st where id = '11667000-0000-0000-0000-0000000000c1';
-    perform pg_temp.assert((select public.mpt_scan_is_kept(s) from public.scans s where s.id = '11667000-0000-0000-0000-0000000000a1'), st || ' is open: the scan is held');
+    perform pg_temp.assert((select public.mpt_scan_is_kept(s) from public.scans s where s.id = '11667000-0000-0000-0000-0000000000a1'), st || ' with is_open: the scan is held');
   end loop;
-  foreach st in array array['removed','still_listed'] loop
-    update public.removal_tasks set state = st where id = '11667000-0000-0000-0000-0000000000c1';
-    perform pg_temp.assert(not (select public.mpt_scan_is_kept(s) from public.scans s where s.id = '11667000-0000-0000-0000-0000000000a1'), st || ' is closed: the scan is released');
-  end loop;
+  update public.removal_tasks set state = 'removed', is_open = false, closed_at = now(), closed_reason = 'superseded' where id = '11667000-0000-0000-0000-0000000000c1';
+  perform pg_temp.assert(not (select public.mpt_scan_is_kept(s) from public.scans s where s.id = '11667000-0000-0000-0000-0000000000a1'), 'closed: the scan is released');
+  update public.removal_tasks set state = 'human_required', is_open = true, closed_at = null, closed_reason = null where id = '11667000-0000-0000-0000-0000000000c1';
+  perform pg_temp.assert((select public.mpt_scan_is_kept(s) from public.scans s where s.id = '11667000-0000-0000-0000-0000000000a1'), 'reopened: the scan is held again');
 end $$;
 -- the older reasons to keep a scan are unchanged
 update public.scans set kept_at = now() where id = '11667000-0000-0000-0000-0000000000a1';
 select pg_temp.assert((select public.mpt_scan_is_kept(s) from public.scans s where s.id = '11667000-0000-0000-0000-0000000000a1'), 'kept_at still keeps a scan');
 -- once the case is closed and the scan is purged, the evidence and the case go with it but the anonymous log stays
 update public.scans set kept_at = null where id = '11667000-0000-0000-0000-0000000000a1';
+update public.removal_tasks set is_open = false, closed_at = now(), closed_reason = 'subscription_ended' where id = '11667000-0000-0000-0000-0000000000c1';
 do $$ begin perform public.mpt_purge_expired_scans(false); end $$;
 select pg_temp.assert(not exists (select 1 from public.removal_evidence where r2_key = 'evidence/11667/test.png'), 'purging a closed case removes its evidence rows');
 select pg_temp.assert((select count(*) = 2 from public.removal_events), 'and leaves the append-only log alone');

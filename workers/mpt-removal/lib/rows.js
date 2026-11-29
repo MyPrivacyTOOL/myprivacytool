@@ -5,7 +5,7 @@
 //   event   -> removal_events      verdict -> outcome, signals -> reason_code (joined with '+'), check_index, from/to state, recipe_version
 //   evidence-> removal_evidence    artifact -> kind, plus check_index, phase, missing_reason; r2_key and sha256 may be null
 //   case    <- removal_tasks       submitted_at and checks_done are NOT columns: they come from the event log (see rowToCase)
-//   patch   -> removal_tasks       only state, next_check_at, last_error are columns
+//   patch   -> removal_tasks       only state, next_check_at, attempts, last_error are columns. The closure columns are NOT writable from here (see lib/closure.js).
 
 export const SIGNAL_SEPARATOR = '+';
 
@@ -76,14 +76,16 @@ export function rowToCase(task, events) {
     listing_url: task.listing_url,
     broker_name: task.broker_name,
     next_check_at: task.next_check_at,
+    attempts: Number.isInteger(task.attempts) ? task.attempts : 0,
+    is_open: task.is_open !== false, // MPC-11667c: read only; a row with no is_open (an older select) is open
     submitted_at: submitted.length ? new Date(Math.min(...submitted)).toISOString() : null,
     checks_done: checks.length ? Math.max(...checks) : 0,
   };
 }
 
-/** The run's patch has a few fields that are derived, not stored; keep only the real removal_tasks columns. */
+/** The run's patch has a few fields that are derived, not stored; keep only the real removal_tasks columns the scheduler may write. is_open and closed_* are never among them. */
 export function casePatchToRow(patch) {
   const out = {};
-  for (const k of ['state', 'next_check_at', 'last_error']) if (k in patch) out[k] = patch[k];
+  for (const k of ['state', 'next_check_at', 'attempts', 'last_error']) if (k in patch) out[k] = patch[k];
   return out;
 }

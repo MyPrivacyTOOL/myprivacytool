@@ -2,29 +2,72 @@
 // canonical form of { issuer, signed_at, report }); this file adds no signing code. Every evidence hash sits inside `report`, so changing one hash,
 // the status or a date breaks the signature.
 //
-// Wording rule: only a case whose latest check named BOTH removal signals prints status 'removed'. Every other case prints 'unconfirmed' and the
-// text never uses that word. The stored state alone is not trusted for it: see receiptStatus().
+// Wording rule (decision 7, MPC-11667c): removal is not a permanent property, so a receipt never shows "removed" as a standing status. It shows three dates:
+//   removed on 14 Nov 2026 · last verified clean 26 Nov 2026 · next check 26 Dec 2026
+// and only for a case whose latest check named BOTH removal signals. A case that was clean and is found listed again reads "re-listed — re-filing". Every other
+// case reads 'unconfirmed' and the text never uses the word removed. The stored state alone is not trusted for it: see receiptStatus().
+// The report's keys for the dates are first_clean_on / last_verified_clean / next_check, so an unconfirmed receipt contains no "removed" anywhere.
 
 import { signReport, verifySignedReport } from '../../../shared/signed-report/signing.ts';
 import { REMOVAL_SIGNALS, MIN_REMOVAL_SIGNALS } from './recipe.js';
-import { recheckDates } from './schedule.js';
+import { nextCheckAt, nextCheckAfter } from './schedule.js';
 
 export const RECEIPT_SCHEMA = 'mpt.removal-receipt/1';
 
 const str = (v) => (typeof v === 'string' && v !== '' ? v : null);
 const int = (v) => (Number.isInteger(v) ? v : null);
-const lastOf = (checks) => [...checks].sort((a, b) => a.check_index - b.check_index).at(-1) ?? null;
+const bySeq = (checks) => [...checks].sort((a, b) => a.check_index - b.check_index);
+const lastOf = (checks) => bySeq(checks).at(-1) ?? null;
 
-/** 'removed' only if the case state is removed AND the latest check's verdict is removed with every removal signal named. */
+/** A check is clean only if it says removed AND names every removal signal. One signal, or a stored verdict alone, is not enough. */
+const isClean = (c) => {
+  const signals = new Set(Array.isArray(c?.signals) ? c.signals : []);
+  return c?.verdict === 'removed' && signals.size >= MIN_REMOVAL_SIGNALS && REMOVAL_SIGNALS.every((s) => signals.has(s));
+};
+
+/** The checks since the last one that was not clean: the case's current clean run, oldest first. Empty if the latest check was not clean. */
+const cleanRun = (checks) => {
+  const run = [];
+  for (const c of bySeq(checks).reverse()) {
+    if (!isClean(c)) break;
+    run.unshift(c);
+  }
+  return run;
+};
+
+// A case in one of these states is being worked on again, so a listed re-check reads "re-filing".
+const REFILING = ['still_listed', 'submitting', 'awaiting_email', 'submitted'];
+
+/**
+ * 'verified_clean' only if the case state is removed (or being re-checked) AND the latest check is clean. 'relisted' if the latest check found the listing and an
+ * earlier check had found it gone. Everything else is 'unconfirmed'. Never a bare "removed".
+ */
 export function receiptStatus(caseRow, checks) {
-  if (caseRow.state !== 'removed') return 'unconfirmed';
   const last = lastOf(checks);
-  const signals = new Set(Array.isArray(last?.signals) ? last.signals : []);
-  return last && last.verdict === 'removed' && signals.size >= MIN_REMOVAL_SIGNALS && REMOVAL_SIGNALS.every((s) => signals.has(s)) ? 'removed' : 'unconfirmed';
+  if (!last) return 'unconfirmed';
+  if (isClean(last)) return ['removed', 'recheck_due'].includes(caseRow.state) ? 'verified_clean' : 'unconfirmed';
+  if (last.verdict === 'listed' && checks.some(isClean)) return 'relisted';
+  return 'unconfirmed';
+}
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+/** '2026-11-14T06:00:00.000Z' -> '14 Nov 2026' (UTC). Anything else is not a date. */
+export function formatDate(iso) {
+  const d = new Date(iso);
+  return typeof iso === 'string' && !Number.isNaN(d.getTime()) ? `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}` : null;
+}
+
+/** The one line a receipt leads with. */
+export function headlineFor(status, dates, caseRow) {
+  const next = dates.next_check ? `next check ${formatDate(dates.next_check)}` : 'no further check scheduled';
+  if (status === 'verified_clean') return `removed on ${formatDate(dates.first_clean_on)} · last verified clean ${formatDate(dates.last_verified_clean)} · ${next}`;
+  if (status === 'relisted') return REFILING.includes(caseRow.state) ? 're-listed — re-filing' : 're-listed — a person is handling it';
+  return `unconfirmed · ${next}`;
 }
 
 function statementFor(status, caseRow, last) {
-  if (status === 'removed') return 'Two independent checks, the listing page and the broker search, both found this listing gone.';
+  if (status === 'verified_clean') return 'At the last check, two independent signals, the listing page and the broker search, both found this listing gone. This is a dated finding, not a permanent one: we check again.';
+  if (status === 'relisted') return 'The listing was gone at an earlier check and has been found again. We are filing the request again.';
   if (last?.verdict === 'listed') return 'Unconfirmed. The listing was still found at the last check.';
   if (last?.verdict === 'unknown') return 'Unconfirmed. At the last check we could not get two independent signals that agree.';
   if (caseRow.state === 'submitted') return 'Unconfirmed. The request has been submitted and has not been re-checked yet.';
@@ -42,12 +85,20 @@ export function buildReceipt({ caseRow, checks, evidence }) {
   const last = lastOf(sortedChecks);
   const status = receiptStatus(caseRow, sortedChecks);
   const done = sortedChecks.length;
+  const run = status === 'verified_clean' ? cleanRun(sortedChecks) : [];
+  const closed = caseRow.is_open === false;
+  // next check: the stored schedule if the case has one, else the next slot after the last check. A closed case has none.
+  const scheduled = !closed && caseRow.submitted_at ? [last ? nextCheckAfter(caseRow.submitted_at, done, last.checked_at) : nextCheckAt(caseRow.submitted_at, 0)] : [];
+  const nextCheck = closed ? null : str(caseRow.next_check_at) ?? scheduled[0] ?? null;
+  const dates = { first_clean_on: str(run[0]?.checked_at), last_verified_clean: str(run.at(-1)?.checked_at), next_check: nextCheck };
   return {
     schema: RECEIPT_SCHEMA,
     case_id: str(caseRow.case_id),
     broker: str(caseRow.broker_name),
     listing_url: str(caseRow.listing_url),
-    status, // 'removed' | 'unconfirmed'
+    status, // 'verified_clean' | 'relisted' | 'unconfirmed'
+    headline: headlineFor(status, dates, caseRow),
+    dates, // first_clean_on, last_verified_clean, next_check: ISO strings or null
     state: str(caseRow.state), // the case state as stored, e.g. submitted, recheck_due, still_listed
     statement: statementFor(status, caseRow, last),
     method: {
@@ -64,7 +115,7 @@ export function buildReceipt({ caseRow, checks, evidence }) {
     })),
     recheck_dates: {
       done: sortedChecks.map((c) => str(c.checked_at)),
-      scheduled: caseRow.submitted_at && status !== 'removed' ? recheckDates(caseRow.submitted_at, done + 1).slice(done) : [],
+      scheduled,
     },
     evidence: [...evidence]
       .sort((a, b) => a.check_index - b.check_index || String(a.phase).localeCompare(String(b.phase)) || String(a.artifact).localeCompare(String(b.artifact)))
@@ -105,7 +156,7 @@ export function renderReceiptHtml(signed, verification) {
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>Opt-out receipt</title>
 <style>body{font:16px/1.5 system-ui,sans-serif;max-width:52rem;margin:0 auto;padding:16px;color:#111;background:#fff}table{border-collapse:collapse;width:100%;font-size:14px}td,th{border:1px solid #ccc;padding:4px 6px;text-align:left;vertical-align:top;word-break:break-all}.status{font-size:1.4rem;font-weight:700}.warn{color:#8a1c1c}@media(prefers-color-scheme:dark){body{background:#111;color:#eee}td,th{border-color:#555}.warn{color:#ff9b9b}}</style></head><body>
 <h1>Opt-out receipt</h1>
-<p class="status">Status: ${esc(r.status)}</p>
+<p class="status">${or(r.headline)}</p>
 <p>${or(r.statement)}</p>
 <p class="${ok ? '' : 'warn'}">Signature: ${ok ? 'intact' : 'does not match this receipt, do not rely on it'}${ok && !trusted ? ' (signed with a key we have not published)' : ''}.</p>
 <h2>Listing</h2><p>Broker: ${or(r.broker)}<br>Listing URL: ${or(r.listing_url)}<br>Case: ${or(r.case_id)}</p>

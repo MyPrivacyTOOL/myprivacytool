@@ -27,9 +27,11 @@ test('one signal -> never removed: no verdict from two signals means the case st
   assert.throws(() => applyVerdict('recheck_due', { verdict: 'removed', signals: [] }), TransitionError);
 });
 
-test('conflict (one signal gone, the other still listing) -> still_listed', () => {
+test('conflict (one signal gone, the other still listing) -> still_listed; a removed case found listed again is still_listed too', () => {
   assert.equal(applyVerdict('submitted', { verdict: 'listed', signals: [] }), 'still_listed');
-  assert.equal(applyVerdict('still_listed', { verdict: 'listed', signals: [] }), 'still_listed');
+  assert.equal(applyVerdict('removed', { verdict: 'listed', signals: [] }), 'still_listed');
+  // still_listed is re-filed, not re-checked: it has no way to recheck_due any more
+  assert.throws(() => applyVerdict('still_listed', { verdict: 'listed', signals: [] }), TransitionError);
 });
 
 // ---------- schedule ----------
@@ -119,7 +121,7 @@ function world(cases, page, { failUpdateOnce = false, health = false } = {}) {
   return { state, ports };
 }
 
-test('two signals agree -> the case ends removed, the event names both signals, and the schedule stops', async () => {
+test('two signals agree -> the case ends removed, the event names both signals, and the monthly schedule goes on', async () => {
   const w = world([caseRow('a')], REMOVED);
   await runDueRechecks({ now: NOW, ports: w.ports });
   const ev = w.state.events.get(checkEventKey('a', 1));
@@ -127,7 +129,8 @@ test('two signals agree -> the case ends removed, the event names both signals, 
   assert.deepEqual([...ev.signals].sort(), ['page_content', 'search_result']);
   assert.equal(ev.from_state, 'submitted');
   assert.equal(w.state.cases[0].state, 'removed');
-  assert.equal(w.state.cases[0].next_check_at, null);
+  assert.equal(w.state.cases[0].next_check_at, '2026-01-31T00:00:00.000Z'); // removed is re-checked at T+30, then monthly
+  assert.equal(w.state.cases[0].attempts, 0);
   assert.equal(ev.recipe_version, RECIPES.spokeo.version);
 });
 
@@ -145,15 +148,17 @@ test('one signal -> unknown, the case is NOT removed and is checked again at T+3
   assert.ok(![...w.state.events.values()].some((e) => e.to_state === 'removed'));
 });
 
-test('conflict -> still_listed, and it is re-checked on schedule', async () => {
+test('conflict -> the check saw still_listed, and the case is re-filed (submitting) with attempts 1, due now', async () => {
   const w = world([caseRow('a')], CONFLICT);
   await runDueRechecks({ now: NOW, ports: w.ports });
-  assert.equal(w.state.events.get(checkEventKey('a', 1)).verdict, 'listed');
-  assert.equal(w.state.cases[0].state, 'still_listed');
-  assert.equal(w.state.cases[0].next_check_at, '2026-01-31T00:00:00.000Z');
-  w.state.page = REMOVED; // the listing came down by T+30
-  await runDueRechecks({ now: new Date('2026-01-31T01:00:00.000Z'), ports: w.ports });
-  assert.equal(w.state.cases[0].state, 'removed'); // still_listed -> recheck_due -> removed, as the state table requires
+  const ev = w.state.events.get(checkEventKey('a', 1));
+  assert.equal(ev.verdict, 'listed');
+  assert.equal(ev.to_state, 'still_listed'); // what the check saw
+  assert.equal(w.state.cases[0].state, 'submitting'); // where the case goes
+  assert.equal(w.state.cases[0].attempts, 1);
+  assert.equal(w.state.cases[0].next_check_at, NOW.toISOString());
+  // the re-check run does not pick a submitting case up again: the submit step owns it
+  assert.equal((await runDueRechecks({ now: NOW, ports: w.ports })).examined, 0);
 });
 
 test('re-running the run twice in one window creates one event per case', async () => {
@@ -201,4 +206,106 @@ test('auto-disable from MPC-11668 is honoured: three unknown checks disable the 
   assert.equal(r.alerts[0].reason, 'three_consecutive_failures');
   assert.equal(r.skipped_disabled, 1);
   assert.equal(w.state.cases[3].state, 'submitted'); // left due, not marked anything
+});
+
+// ---------- decision 7 (MPC-11667c): removed is a workflow state, not closure ----------
+
+test('a removed case is re-checked at next_check_at (monthly) and stays removed, with attempts reset and is_open untouched', async () => {
+  const w = world([caseRow('a', { state: 'removed', checks_done: 1, attempts: 2, is_open: true, next_check_at: '2026-01-31T00:00:00.000Z' })], REMOVED);
+  w.state.events.set(checkEventKey('a', 1), { event_key: checkEventKey('a', 1), case_id: 'a', check_index: 1, checked_at: '2026-01-15T06:00:00.000Z', to_state: 'removed', verdict: 'removed', signals: ['page_content', 'search_result'] });
+  const r = await runDueRechecks({ now: new Date('2026-01-31T06:00:00.000Z'), ports: w.ports });
+  assert.equal(r.checked, 1);
+  const c = w.state.cases[0];
+  assert.equal(w.state.events.get(checkEventKey('a', 2)).from_state, 'removed');
+  assert.equal(c.state, 'removed');
+  assert.equal(c.attempts, 0);
+  assert.equal(c.next_check_at, '2026-02-28T00:00:00.000Z');
+  assert.equal(c.is_open, true);
+});
+
+test('a removed case found listed again is re-filed: the event says it came from removed, the case goes to submitting', async () => {
+  const w = world([caseRow('a', { state: 'removed', checks_done: 1, next_check_at: '2026-01-31T00:00:00.000Z' })], CONFLICT);
+  await runDueRechecks({ now: new Date('2026-01-31T06:00:00.000Z'), ports: w.ports });
+  const ev = w.state.events.get(checkEventKey('a', 2));
+  assert.deepEqual([ev.from_state, ev.to_state, ev.verdict], ['removed', 'still_listed', 'listed']);
+  assert.equal(w.state.cases[0].state, 'submitting');
+  assert.equal(w.state.cases[0].attempts, 1);
+});
+
+test('three consecutive inconclusive re-checks land in human_required: not removed, and not an endless loop', async () => {
+  const w = world([caseRow('a')], ONE_SIGNAL);
+  const seen = [];
+  for (const when of ['2026-01-15T06:00:00.000Z', '2026-01-31T06:00:00.000Z', '2026-02-28T06:00:00.000Z']) {
+    await runDueRechecks({ now: new Date(when), ports: w.ports });
+    seen.push([w.state.cases[0].state, w.state.cases[0].attempts]);
+  }
+  assert.deepEqual(seen, [['recheck_due', 1], ['recheck_due', 2], ['human_required', 3]]);
+  assert.equal(w.state.cases[0].next_check_at, null, 'a person moves it now: no schedule');
+  assert.ok(![...w.state.events.values()].some((e) => e.to_state === 'removed' || e.verdict === 'removed'));
+  assert.equal(w.state.events.size, 3);
+  // the loop is over: a fourth run picks nothing up and fetches nothing
+  const fetches = w.state.fetches;
+  const later = await runDueRechecks({ now: new Date('2027-01-01T00:00:00.000Z'), ports: w.ports });
+  assert.equal(later.examined, 0);
+  assert.equal(w.state.fetches, fetches);
+});
+
+test('still_listed retries exactly three times (submitting, attempts 1 to 3), then human_required', async () => {
+  const w = world([caseRow('a')], CONFLICT);
+  let when = new Date('2026-01-15T06:00:00.000Z');
+  let retries = 0;
+  for (let round = 0; round < 6; round++) {
+    await runDueRechecks({ now: when, ports: w.ports });
+    const c = w.state.cases[0];
+    if (c.state === 'human_required') break;
+    assert.equal(c.state, 'submitting', `round ${round}`);
+    retries++;
+    // the submit step (not this run) files the request again and schedules the next slot; stand in for it
+    c.state = 'submitted';
+    c.next_check_at = new Date(when.getTime() + 86_400_000).toISOString();
+    when = new Date(c.next_check_at);
+  }
+  assert.equal(retries, 3, 'exactly three re-filings');
+  assert.equal(w.state.cases[0].state, 'human_required');
+  assert.equal(w.state.cases[0].attempts, 3);
+  assert.equal(w.state.cases[0].next_check_at, null);
+});
+
+test('inconclusive then conclusive: the budget is shared, a clean check resets it', async () => {
+  const w = world([caseRow('a')], ONE_SIGNAL);
+  await runDueRechecks({ now: NOW, ports: w.ports });
+  assert.equal(w.state.cases[0].attempts, 1);
+  w.state.page = REMOVED;
+  await runDueRechecks({ now: new Date('2026-01-31T06:00:00.000Z'), ports: w.ports });
+  assert.deepEqual([w.state.cases[0].state, w.state.cases[0].attempts], ['removed', 0]);
+});
+
+test('a crash after the event of a re-filing check is resumed to the same submitting patch, attempts included', async () => {
+  const w = world([caseRow('a', { attempts: 1 })], CONFLICT, { failUpdateOnce: true });
+  await runDueRechecks({ now: NOW, ports: w.ports });
+  assert.equal(w.state.cases[0].state, 'submitted'); // the update was lost
+  const r = await runDueRechecks({ now: NOW, ports: w.ports });
+  assert.equal(r.resumed, 1);
+  assert.equal(w.state.fetches, 1);
+  assert.deepEqual([w.state.cases[0].state, w.state.cases[0].attempts], ['submitting', 2]);
+});
+
+test('a closed case (is_open = false) is skipped and nothing is fetched', async () => {
+  const w = world([caseRow('a', { is_open: false })], REMOVED);
+  const r = await runDueRechecks({ now: NOW, ports: w.ports });
+  assert.equal(r.skipped_closed, 1);
+  assert.equal(w.state.fetches, 0);
+  assert.equal(w.state.events.size, 0);
+});
+
+test('the scheduler never writes is_open or the closure columns, whatever the verdict', async () => {
+  const patches = [];
+  for (const [page, extra] of [[REMOVED, {}], [ONE_SIGNAL, {}], [CONFLICT, {}], [CONFLICT, { attempts: 3 }], [ONE_SIGNAL, { attempts: 2 }], [REMOVED, { state: 'removed' }]]) {
+    const w = world([caseRow('a', extra)], page);
+    const real = w.ports.updateCase;
+    w.ports.updateCase = async (id, patch) => { patches.push(patch); return real(id, patch); };
+    await runDueRechecks({ now: NOW, ports: w.ports });
+  }
+  assert.ok(patches.length >= 6);
+  for (const p of patches) for (const k of Object.keys(p)) assert.ok(!/^(is_open|closed_at|closed_reason)$/.test(k), `patch writes ${k}`);
 });
