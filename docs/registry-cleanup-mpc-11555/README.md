@@ -45,4 +45,4 @@ The owner said yes to the 14 high-confidence rows of `channel-key-proposal.csv` 
 
 - Overlap recount: 15 Overlap Channels values rewritten (reddit joined `username`, 13 to 14 channels). Second run prints rows to write: 0. Breadth divergence 0.
 - Catalogue regenerated from a fresh registry pull: the 14 items moved off Cross-channel onto their channel and took its group. Published count 650; arrival mix A 251, B 266, C 82, D 51, unchanged. A re-run changes nothing.
-- 30 lines added to `write-log.jsonl` (round 4).
+- 29 lines added to `write-log.jsonl` (round 4).
