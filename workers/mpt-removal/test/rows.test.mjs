@@ -1,5 +1,5 @@
 // MPC-11671: the row mapper and a full re-check run over in-memory tables that enforce the same rules as the SQL
-// (migrations 20261129040000 and 20261129060000). node --test, no network, no database.
+// (migrations 20261129040000 and 20261129090000). node --test, no network, no database.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { eventToRow, rowToEvent, evidenceToRow, rowToEvidence, rowToCase, casePatchToRow } from '../lib/rows.js';

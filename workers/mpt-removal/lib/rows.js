@@ -1,6 +1,6 @@
 // MPC-11671: maps the re-check run's records to the real MPC-11667 tables (public.removal_tasks, removal_events, removal_evidence) and back. Pure.
 // The run speaks in logical records (an event with a verdict and signals, evidence with a phase and artifact); the tables store them as below.
-// Migration 20261129060000_mpc_11671_removal_evidence_event_keys.sql adds the columns and unique keys these rows rely on.
+// Migration 20261129090000_mpc_11671_removal_evidence_event_keys.sql adds the columns and unique keys these rows rely on.
 //
 //   event   -> removal_events      verdict -> outcome, signals -> reason_code (joined with '+'), check_index, from/to state, recipe_version
 //   evidence-> removal_evidence    artifact -> kind, plus check_index, phase, missing_reason; r2_key and sha256 may be null
