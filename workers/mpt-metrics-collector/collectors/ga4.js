@@ -18,6 +18,13 @@ export function yesterday(now) {
   const p = previousHkDay(now);
   return { start: p.start, end: new Date(p.end.getTime() - 1), startDate: p.day, endDate: p.day };
 }
+// GA4 keeps processing a day for 24-48 hours after it ends. The 00:15 HKT pull of "yesterday" runs 15 minutes after the day ends and
+// misses late data: for 9 Oct - 28 Nov 2026 the first stored copies held about a fifth fewer sessions than GA4 showed later. So each run
+// also pulls the day that ended 48 hours earlier. Same source and report names: the views and publishers keep the newest pull per day.
+export const SETTLED_LAG_DAYS = 2;
+export function settledDay(now) {
+  return yesterday(new Date(now.getTime() - SETTLED_LAG_DAYS * 86400000));
+}
 // Previous Monday..Sunday (HKT); only meaningful when `now` is a Monday in Hong Kong.
 export function lastWeek(now) {
   const w = previousHkWeek(now);
@@ -96,16 +103,22 @@ function report(name, build, { period = yesterday, only } = {}) {
 }
 const range = (p) => [{ startDate: p.startDate, endDate: p.endDate }];
 
-export const reports = [
-  report('daily_overview', (p) => ({ dateRanges: range(p), dimensions: dims('date'), metrics: metrics('sessions', 'activeUsers', 'screenPageViews', 'eventCount') })),
-  report('daily_events', (p) => ({ dateRanges: range(p), dimensions: dims('eventName'), metrics: metrics('eventCount'), orderBys: [{ metric: { metricName: 'eventCount' }, desc: true }] })),
-  report('daily_source_medium', (p) => ({ dateRanges: range(p), dimensions: dims('sessionSource', 'sessionMedium'), metrics: metrics('sessions'), orderBys: [{ metric: { metricName: 'sessions' }, desc: true }] })),
-  report('daily_country', (p) => ({ dateRanges: range(p), dimensions: dims('country'), metrics: metrics('sessions', 'activeUsers'), orderBys: [{ metric: { metricName: 'sessions' }, desc: true }] })),
-  report('daily_landing_page', (p) => ({ dateRanges: range(p), dimensions: dims('landingPage'), metrics: metrics('sessions'), orderBys: [{ metric: { metricName: 'sessions' }, desc: true }] })),
+// The daily reports, for any one Hong Kong day.
+const dailyReports = (period) => [
+  report('daily_overview', (p) => ({ dateRanges: range(p), dimensions: dims('date'), metrics: metrics('sessions', 'activeUsers', 'screenPageViews', 'eventCount') }), { period }),
+  report('daily_events', (p) => ({ dateRanges: range(p), dimensions: dims('eventName'), metrics: metrics('eventCount'), orderBys: [{ metric: { metricName: 'eventCount' }, desc: true }] }), { period }),
+  report('daily_source_medium', (p) => ({ dateRanges: range(p), dimensions: dims('sessionSource', 'sessionMedium'), metrics: metrics('sessions'), orderBys: [{ metric: { metricName: 'sessions' }, desc: true }] }), { period }),
+  report('daily_country', (p) => ({ dateRanges: range(p), dimensions: dims('country'), metrics: metrics('sessions', 'activeUsers'), orderBys: [{ metric: { metricName: 'sessions' }, desc: true }] }), { period }),
+  report('daily_landing_page', (p) => ({ dateRanges: range(p), dimensions: dims('landingPage'), metrics: metrics('sessions'), orderBys: [{ metric: { metricName: 'sessions' }, desc: true }] }), { period }),
   // MPC-11111: landing page x source x device with bounce and duration, so a bounce spike (e.g. 2026-11-20, 11 sessions from Facebook)
   // can be split into crawler/prefetch traffic vs a broken page without a second manual pull.
   // Stored untouched, like every other report.
-  report('daily_landing_source_device', (p) => ({ dateRanges: range(p), dimensions: dims('landingPage', 'sessionSource', 'deviceCategory'), metrics: metrics('sessions', 'bounceRate', 'averageSessionDuration'), orderBys: [{ metric: { metricName: 'sessions' }, desc: true }] })),
+  report('daily_landing_source_device', (p) => ({ dateRanges: range(p), dimensions: dims('landingPage', 'sessionSource', 'deviceCategory'), metrics: metrics('sessions', 'bounceRate', 'averageSessionDuration'), orderBys: [{ metric: { metricName: 'sessions' }, desc: true }] }), { period }),
+];
+
+export const reports = [
+  ...dailyReports(yesterday),   // early copy: shown the next morning
+  ...dailyReports(settledDay),  // settled copy: replaces the early one
   // Mondays (HKT) only: previous Mon..Sun active users (the weekly view reads this).
   report('weekly_overview', (p) => ({ dateRanges: range(p), metrics: metrics('activeUsers') }), { period: lastWeek, only: (now) => hkWeekday(now) === 1 }),
 ];
