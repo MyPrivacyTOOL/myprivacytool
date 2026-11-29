@@ -23,7 +23,7 @@
 // recipes defaults to the registered ones.
 
 import { runVerify } from './recipe.js';
-import { assertTransition } from './state.js';
+import { assertTransition, MAX_INCONCLUSIVE_CHECKS, MAX_RESUBMITS } from './state.js';
 import { nextCheckAfter } from './schedule.js';
 import { storeEvidence } from './evidence.js';
 import { isDisabled, recordOutcome } from './autoDisable.js';
@@ -32,10 +32,10 @@ import { removalEnabled } from './flag.js';
 
 /**
  * 'submitted' is where a case enters. 'recheck_due' (the last check could not tell) and 'still_listed' are checked again on schedule, otherwise the
- * T+30 and monthly checks would never run for a case that did not end 'removed' at T+14. A 'removed' case is NOT re-checked here: monitoring and
- * re-listing detection are out of scope for MPC-11671 (the state table allows removed -> recheck_due for the later monitoring task).
+ * T+30 and monthly checks would never run for a case that did not end 'removed' at T+14. A 'removed' case IS re-checked (T+30, then monthly): decision 7,
+ * approved 2026-11-29, "state is not closure". blocked and human_required are NOT here: they move only on an explicit human action, never the scheduler.
  */
-export const RECHECKABLE_STATES = Object.freeze(['submitted', 'recheck_due', 'still_listed']);
+export const RECHECKABLE_STATES = Object.freeze(['submitted', 'recheck_due', 'still_listed', 'removed']);
 
 export const checkEventKey = (caseId, checkIndex) => `${caseId}:check:${checkIndex}`;
 
@@ -63,14 +63,43 @@ export function applyVerdict(fromState, result) {
   return 'recheck_due';
 }
 
-const patchFor = (c, event) => ({
-  state: event.to_state,
-  checks_done: event.check_index,
-  last_checked_at: event.checked_at,
-  // Only 'removed' ends the schedule here. Everything else is checked again on the next slot.
-  next_check_at: event.to_state === 'removed' ? null : nextCheckAfter(c.submitted_at, event.check_index, event.checked_at),
-  last_error: null,
-});
+/**
+ * What the case does after a check (decision 7, 2.2), on top of the two-signal gate in applyVerdict():
+ *   removed    -> removed, resubmit count and inconclusive streak reset
+ *   listed     -> still_listed (the engine resubmits), attempts + 1; the fourth failure (three resubmits used) -> human_required
+ *   unknown    -> stays recheck_due; the third inconclusive check in a row -> human_required. Never removed, never an endless loop.
+ * `attempts` counts resubmits (a real column); the inconclusive streak is derived from the event log (rows.js unknownStreak), so the two cannot be confused.
+ */
+export function decideNext(c, result) {
+  const gate = applyVerdict(c.state, result);
+  const attempts = c.attempts ?? 0;
+  const streak = c.unknown_streak ?? 0;
+  if (gate === 'removed') return { to_state: 'removed', attempts: 0, unknown_streak: 0 };
+  if (gate === 'still_listed') {
+    const n = attempts + 1;
+    if (n > MAX_RESUBMITS) return { to_state: assertTransition('recheck_due', 'human_required'), attempts: n, unknown_streak: 0 };
+    return { to_state: 'still_listed', attempts: n, unknown_streak: 0 };
+  }
+  const s = streak + 1;
+  if (s >= MAX_INCONCLUSIVE_CHECKS) return { to_state: assertTransition('recheck_due', 'human_required'), attempts, unknown_streak: s };
+  return { to_state: 'recheck_due', attempts, unknown_streak: s };
+}
+
+// Recomputed from the stored EVENT and the case as it was before the check, so a resumed run (the case update was lost) applies exactly what the first run would have.
+const patchFor = (c, event) => {
+  const attempts = c.attempts ?? 0;
+  const streak = c.unknown_streak ?? 0;
+  return {
+    state: event.to_state,
+    checks_done: event.check_index,
+    last_checked_at: event.checked_at,
+    attempts: event.verdict === 'removed' ? 0 : event.verdict === 'listed' ? attempts + 1 : attempts,
+    unknown_streak: event.verdict === 'unknown' ? streak + 1 : 0,
+    // A case handed to a person is not scheduled again; every other case, removed ones included, is checked again on the next slot.
+    next_check_at: event.to_state === 'human_required' ? null : nextCheckAfter(c.submitted_at, event.check_index, event.checked_at),
+    last_error: null,
+  };
+};
 
 export async function runDueRechecks({ now = new Date(), ports, recipes = RECIPES, limit = 20 }) {
   const nowIso = now.toISOString();
@@ -123,7 +152,7 @@ export async function runDueRechecks({ now = new Date(), ports, recipes = RECIPE
       }
       const { page, person, artifacts } = fetched;
       const result = await runVerify(recipe, page, person);
-      const toState = applyVerdict(c.state, result);
+      const toState = decideNext(c, result).to_state;
       const evidenceIds = [];
       for (const a of artifacts ?? []) {
         // Evidence first, so an event never points at evidence that was not written.

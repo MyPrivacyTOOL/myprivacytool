@@ -9,17 +9,21 @@ Status of the premise: **PRs 968, 969 and 970 are already merged** (969 at 05:41
 | 1 | `unknown` had no home in the SQL | `removal_events.outcome` was free text (<= 40 chars). `removal_tasks.state` has no `unknown` (970 says so on purpose: an unknown check leaves the case in `recheck_due`). | `unknown` is added as a **check outcome**: `removal_events_outcome_vocabulary_check` = `listed \| removed \| unknown`, and a re-check event must carry one. The case state CHECK stays the eleven (see "Decision for you" below). |
 | 2 | Event key `case_id:check:N` had no column | Already fixed by #974 (`removal_events.check_index`, unique with `case_id`). | Nothing to add. A test now pins that the key still maps to it. |
 | 3 | Receipt not reproducible from events + evidence | Events had no evidence reference, no `recipe_id`; the listing URL lived only on `removal_tasks`. | `removal_events.evidence_ids`, `removal_events.recipe_id`, `removal_evidence.source_url`; evidence ids are deterministic. `buildReceiptFromRows()` builds the receipt from those two tables only and a test proves it equals the live one. |
-| 4 | Uncapped hold on `blocked` / `human_required` | `mpt_scan_is_kept` held a scan for any open case, forever. | Capped, see below. |
+| 4 | Uncapped hold on `blocked` / `human_required` | `mpt_scan_is_kept` held a scan for any open case, forever, keyed on a state name. | Superseded by owner decision 7 (below): closure is `removal_tasks.is_open` with a reason, not a state. The 30-day cap in the first version of this work is gone. |
 | 5 | Draft status | See "Item 5". | Report only, no Notion change. |
 
-## The retention cap (item 4): 30 days past the scan's own `delete_after`
+## Case lifecycle and retention (item 4, reworked for owner decision 7)
 
-`blocked` and `human_required` are the two open states the engine cannot move on its own (the broker needs a CAPTCHA, login or ID check that we never bypass, or a person must act). A case nobody picks up would otherwise hold a person's email address and scan for ever. Cap = `scans.delete_after + 30 days`, for those two states only. Why 30: four weeks for a person to act after the scan's own 7-day deadline, which covers the T+30 re-check window a submitted request is judged on, and it is short enough that "we keep it until someone closes the case" is never true. The other open states are engine-driven and keep the hold. Change `interval '30 days'` in the migration if you want another number.
+The first version of this work capped the hold on `blocked` / `human_required` at 30 days past the scan's `delete_after`. Decision 7 ("state is not closure", approved by Chris 2026-11-29) replaced the question: `removed` and `still_listed` are workflow states, a re-check re-opens a case, and "are we still responsible for it" is its own field. So, in the (never applied) migration:
 
-Consequences you should know about before approving:
-- After the cap the scan is purged and its case, evidence rows and authorisation go with it by cascade. The anonymous `removal_events` log stays. R2 objects are not deleted by the database (open point from 968, MPC-11666).
-- The 24h / 4h countdown notices skip a kept scan (same function), so a scan held by a blocked / human_required case gets **no** countdown before the capped purge. That was already true for the uncapped hold; the cap makes it a purge without a notice.
-- 968's description says the MPC-8659 rule "had a 30-day cap past expiry". The archived MPC-8659 migration does not: it says never purge a scan with an open task, no end. The 30 days is therefore a new number, not a restored one.
+- `removal_tasks` gains `is_open` (default true), `closed_at`, `closed_reason`. `is_open = false` needs a time and one of four reasons (`cancelled`, `blocked`, `subscription_ended`, `superseded`); an open case has neither. The database refuses anything else. No scheduler code sets any of them (a test greps the library for it).
+- `mpt_scan_is_kept` keys on `r.is_open`, not on a state name. The cap is removed, as you asked in "go".
+- Worker, per decision 7 section 2.2: `removed` cases are re-checked at T+30 then monthly; an inconclusive check keeps the case in `recheck_due` and the third in a row goes to `human_required`; `still_listed` is retried three times and the fourth failure goes to `human_required`; `blocked` / `human_required` move only on a human action, never the scheduler. `attempts` counts resubmits; the inconclusive streak is derived from the event log, so the two cannot be mixed up (the decision says `attempts++` for both; this keeps them apart).
+- Receipt: prints `Removed on 14 Nov 2026 · last verified clean 26 Nov 2026 · next check 26 Dec 2026`, never "removed" as a bare standing status, and flips to `re_listed` ("Re-listed, re-filing") when a later check finds the listing again.
+
+**Not implemented, needs your decision.** Decision 7 section 2.4 says a scan must not be kept indefinitely merely because a case stays open, store the minimum re-check identifiers on the case (name, city, listing URL, email hash) and let the scan purge once the case reaches `submitted`. That pulls against its own section 2.1 and acceptance criterion 2 (a `removed` case with `is_open = true` still blocks the purge), and it needs new columns holding a person's name, city and email hash. I built 2.1 and the acceptance criteria. The consequence, stated plainly: **an open case now holds the scan with no end**, and a monthly re-check never ends, so the scan lives until the case is closed for one of the four reasons. Decide which sentence wins before this is applied.
+
+Also true and unchanged: the 24h / 4h countdown notices skip a kept scan (same function), so a scan held by an open case gets no countdown; purging a scan cascades to its case, evidence rows and authorisation, and the R2 objects must be deleted by the job that deletes a case (MPC-11666). Billing note: `removal_events.billable` is true for every two-signal `removed` event, and a removed case is now re-checked monthly, so billing must count the first one per case, not every one.
 
 ## Rules, and where each is enforced
 
@@ -46,7 +50,7 @@ There is one branch with two commits, in merge order: the schema commit, then th
 
 ### Step 1: merge the schema commit (`2429ad4`)
 - Breaks: nothing at merge. Migrations are manual dispatch and nothing deploys `supabase/migrations` on merge. The CI gate runs `npm run test:db`, which now includes `mpc-11667c-removal-spine.test.sql`.
-- Proof that the spine holds after this step (database half): `npm run test:db` exit 0. Locally it passed, and I checked it bites: with the 30-day cap removed, or the two-signal CHECK removed, the new test fails.
+- Proof that the spine holds after this step (database half): `npm run test:db` exit 0. Locally it passed, and I checked it bites: with the purge guard put back on state names, or the two-signal CHECK removed, the new test fails.
 - Worker on main at this point still works against the new schema: its events satisfy the new CHECKs (verdict in the vocabulary, a removed event names both signals) and the new columns default.
 
 ### Step 2: apply the migration to staging (you; I cannot reach staging) then to production
@@ -58,10 +62,11 @@ select count(*) = 5 as constraints_ok from pg_constraint where conrelid = 'publi
   ('removal_events_outcome_vocabulary_check','removal_events_check_needs_outcome_check','removal_events_removed_needs_two_signals_check','removal_events_recipe_id_check','removal_events_evidence_ids_check');
 select count(*) = 3 as event_columns_ok from information_schema.columns where table_schema='public' and table_name='removal_events' and column_name in ('recipe_id','evidence_ids','billable');
 select count(*) = 1 as source_url_ok from information_schema.columns where table_schema='public' and table_name='removal_evidence' and column_name='source_url';
-select prosrc like '%interval ''30 days''%' as cap_ok from pg_proc where oid = 'public.mpt_scan_is_kept(public.scans)'::regprocedure;
+select prosrc like '%r.is_open%' and prosrc not like '%removed%' as guard_ok from pg_proc where oid = 'public.mpt_scan_is_kept(public.scans)'::regprocedure;
+select count(*) = 3 as lifecycle_columns_ok from information_schema.columns where table_schema='public' and table_name='removal_tasks' and column_name in ('is_open','closed_at','closed_reason');
 select pg_get_constraintdef(oid) !~ 'unknown' as state_check_still_eleven from pg_constraint where conname = 'removal_tasks_state_check';
 ```
-  Expect five `true`s. The migration is idempotent, so re-running it is safe if something is interrupted.
+  Expect six `true`s. The migration is idempotent, so re-running it is safe if something is interrupted.
 
 ### Step 3: merge the Worker commit (`3da0559`)
 - Breaks: nothing deployed (`mpt-removal` has no deploy workflow, `workers_dev = false`, `index.js` stays inert). Merging it before Step 2 is harmless for the same reason, but the receipt rebuild would not match a database that lacks the columns.
@@ -76,7 +81,7 @@ select pg_get_constraintdef(oid) !~ 'unknown' as state_check_still_eleven from p
 - #968's own description still says "this PR is a draft and is not merged". It is stale; I did not edit it.
 
 ## Open questions for you
-1. Retention cap length and the missing countdown notice (above).
+1. Decision 7 section 2.4 versus 2.1 (indefinite hold on an open case; identifiers on the case), and the missing countdown notice (above).
 2. "A re-check fetches the one supplied page URL and nothing else" and "two independent signals" meet at `search_result`: the second signal is a search, and its source (`page.search`) is an injected port that nothing implements. If it is a paid search API (MPC-11670), say so; if it were a scrape it would break your rule. Until it exists, `removed` cannot happen live.
 3. The empty-search change makes `removed` harder: a broker whose search returns literally no results when the person is gone will now read `unknown`, not `gone`. That is the safe direction under your rule, but it needs a recorded real search before anyone relies on it. The three recipes stay at `version: 1`; they have never run live.
 4. `still_listed` is "closed" for the scan purge although the re-check run keeps checking it (flagged in #974, still not decided).

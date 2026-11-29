@@ -14,7 +14,7 @@ import { STATES, isBillableCheck } from '../lib/state.js';
 import { VERDICTS, REMOVAL_SIGNALS } from '../lib/recipe.js';
 import { eventToRow, rowToEvent, evidenceToRow, rowToEvidence, rowToCase, casePatchToRow } from '../lib/rows.js';
 import { runDueRechecks, runDueRechecksIfEnabled, RECHECKABLE_STATES, checkEventKey } from '../lib/recheck.js';
-import { buildReceipt, buildReceiptFromRows, receiptInputFromRows, ReceiptRebuildError, signReceipt, verifyReceipt } from '../lib/receipt.js';
+import { buildReceipt, buildReceiptFromRows, receiptInputFromRows, ReceiptRebuildError, receiptDate, renderReceiptHtml, signReceipt, verifyReceipt } from '../lib/receipt.js';
 import { searchResultCheck } from '../lib/signals.js';
 import { removalEnabled } from '../lib/flag.js';
 import { RECIPES } from '../recipes/index.js';
@@ -96,7 +96,7 @@ const SEED = [{ case_id: CASE, from_state: 'submitting', to_state: 'submitted', 
 const NOW = new Date('2026-01-15T06:00:00.000Z');
 
 function tables(page, { fetchThrows = null } = {}) {
-  const t = { tasks: [structuredClone(TASK)], events: structuredClone(SEED), evidence: [], fetches: 0 };
+  const t = { tasks: [structuredClone(TASK)], events: structuredClone(SEED), evidence: [], fetches: 0, page, clock: NOW };
   const sql = (code) => Object.assign(new Error(code), { code });
   const insertEvent = (r) => {
     if (r.outcome !== null && !VERDICTS.includes(r.outcome)) throw sql('23514 outcome_vocabulary');
@@ -105,7 +105,7 @@ function tables(page, { fetchThrows = null } = {}) {
     if (r.recipe_id !== null && !/^[a-z0-9][a-z0-9_-]{0,39}$/.test(r.recipe_id)) throw sql('23514 recipe_id');
     if (r.evidence_ids.length > 20) throw sql('23514 evidence_ids');
     if (r.check_index !== null && t.events.some((e) => e.case_id === r.case_id && e.check_index === r.check_index)) return false;
-    t.events.push({ ...r, created_at: NOW.toISOString() });
+    t.events.push({ ...r, created_at: t.clock.toISOString() });
     return true;
   };
   const insertEvidence = (r) => {
@@ -120,7 +120,8 @@ function tables(page, { fetchThrows = null } = {}) {
     fetchPage: async () => {
       t.fetches++;
       if (fetchThrows) throw fetchThrows;
-      return { page, person: PERSON, artifacts: [{ phase: 'after', artifact: 'screenshot', bytes: PNG, httpStatus: page?.status ?? null }, { phase: 'after', artifact: 'html', bytes: page?.html ?? '', httpStatus: page?.status ?? null }] };
+      const p = t.page;
+      return { page: p, person: PERSON, artifacts: [{ phase: 'after', artifact: 'screenshot', bytes: PNG, httpStatus: p?.status ?? null }, { phase: 'after', artifact: 'html', bytes: p?.html ?? '', httpStatus: p?.status ?? null }] };
     },
     findEvent: async (key) => { const [cid, , idx] = key.split(':'); const r = t.events.find((e) => e.case_id === cid && e.check_index === Number(idx)); return r ? rowToEvent(r) : null; },
     storeEvidence: async (r) => { insertEvidence(evidenceToRow(r)); },
@@ -335,4 +336,117 @@ test('REMOVAL_ENABLED: only the exact string "true" is on; default off; a disabl
 test('nothing else changed: the event key is still case_id:check:N', () => {
   assert.equal(checkEventKey(CASE, 3), `${CASE}:check:3`);
   assert.equal(rowToEvent({ ...eventToRow({ case_id: CASE, check_index: 3, to_state: 'recheck_due', verdict: 'unknown', signals: [] }), created_at: NOW }).event_key, `${CASE}:check:3`);
+});
+
+// ---------- decision 7 (approved 2026-11-29): state is not closure ----------
+// Acceptance criteria 2 to 6 of the decision, as far as the Worker owns them (is_open itself is a column: supabase/tests/mpc-11667c-removal-spine.test.sql).
+
+const at = (t, iso) => { t.clock = new Date(iso); return t.clock; };
+const run = async (t, ports, iso) => runDueRechecks({ now: at(t, iso), ports });
+const UNKNOWN_PAGE = { status: 404, html: '' }; // one signal only
+const LISTED_PAGE = { status: 404, html: '', search: LISTED_SEARCH };
+
+test('transitions: removed -> recheck_due and recheck_due -> recheck_due are legal; blocked / human_required reach submitting; nothing else is added', async () => {
+  const { TRANSITIONS, assertTransition } = await import('../lib/state.js');
+  for (const [a, b] of [['removed', 'recheck_due'], ['recheck_due', 'recheck_due'], ['blocked', 'submitting'], ['human_required', 'submitting'], ['still_listed', 'submitting'], ['still_listed', 'human_required'], ['still_listed', 'blocked']]) assert.equal(assertTransition(a, b), b, `${a} -> ${b}`);
+  assert.throws(() => assertTransition('queued', 'queued'), (e) => e.code === 'no_op_transition');
+  assert.throws(() => assertTransition('removed', 'removed', { evidence: { signals: REMOVAL_SIGNALS } }), (e) => e.code === 'no_op_transition');
+  assert.ok(!TRANSITIONS.removed.includes('still_listed'), 'a removed case reaches still_listed only through a recheck');
+});
+
+test('the scheduler never picks up blocked or human_required, and no library file sets is_open (criterion 6)', () => {
+  assert.ok(!RECHECKABLE_STATES.includes('blocked') && !RECHECKABLE_STATES.includes('human_required'));
+  assert.ok(RECHECKABLE_STATES.includes('removed'));
+  const dir = fileURLToPath(new URL('../lib/', import.meta.url));
+  for (const f of readdirSync(dir)) assert.doesNotMatch(readFileSync(dir + f, 'utf8'), /is_open|closed_reason|closed_at/, `${f} must not touch the closure fields`);
+});
+
+test('criterion 3: three consecutive inconclusive re-checks land in human_required, not removed and not an endless loop', async () => {
+  const { t, ports } = tables(UNKNOWN_PAGE);
+  await run(t, ports, '2026-01-15T06:00:00.000Z');
+  assert.equal(t.tasks[0].state, 'recheck_due');
+  await run(t, ports, '2026-01-31T01:00:00.000Z');
+  assert.equal(t.tasks[0].state, 'recheck_due');
+  const third = await run(t, ports, '2026-02-28T01:00:00.000Z');
+  assert.equal(t.tasks[0].state, 'human_required');
+  assert.equal(t.tasks[0].next_check_at, null, 'a person has it now: not scheduled again');
+  assert.equal(third.checked, 1);
+  assert.deepEqual(t.events.filter((e) => e.check_index).map((e) => [e.check_index, e.outcome, e.to_state]), [[1, 'unknown', 'recheck_due'], [2, 'unknown', 'recheck_due'], [3, 'unknown', 'human_required']]);
+  assert.ok(!t.events.some((e) => e.to_state === 'removed'));
+  const later = await run(t, ports, '2026-06-01T00:00:00.000Z');
+  assert.equal(later.examined, 0, 'the scheduler does not touch it again');
+  assert.equal(t.fetches, 3);
+});
+
+test('criterion 3: a conclusive check resets the inconclusive count', async () => {
+  const { t, ports } = tables(UNKNOWN_PAGE);
+  await run(t, ports, '2026-01-15T06:00:00.000Z');
+  await run(t, ports, '2026-01-31T01:00:00.000Z');
+  t.page = LISTED_PAGE;
+  await run(t, ports, '2026-02-28T01:00:00.000Z'); // conclusive: listed
+  assert.equal(t.tasks[0].state, 'still_listed');
+  t.page = UNKNOWN_PAGE;
+  await run(t, ports, '2026-03-31T01:00:00.000Z');
+  assert.equal(t.tasks[0].state, 'recheck_due', 'one inconclusive after a conclusive check is not three in a row');
+});
+
+test('criterion 4: still_listed retries exactly three times before human_required', async () => {
+  const { t, ports } = tables(LISTED_PAGE);
+  const times = ['2026-01-15T06:00:00.000Z', '2026-01-31T01:00:00.000Z', '2026-02-28T01:00:00.000Z', '2026-03-31T01:00:00.000Z'];
+  const seen = [];
+  for (const iso of times) {
+    await run(t, ports, iso);
+    seen.push([t.tasks[0].state, t.tasks[0].attempts]);
+  }
+  assert.deepEqual(seen, [['still_listed', 1], ['still_listed', 2], ['still_listed', 3], ['human_required', 4]]);
+  assert.equal(t.tasks[0].next_check_at, null);
+  assert.ok(!t.events.some((e) => e.to_state === 'removed'));
+});
+
+test('a removed case is re-checked at T+30 and monthly; a re-check that finds it back flips it to re-listed; a later clean check resets the retries', async () => {
+  const { t, ports } = tables(REMOVED_PAGE);
+  await run(t, ports, '2026-01-15T06:00:00.000Z');
+  assert.deepEqual([t.tasks[0].state, t.tasks[0].next_check_at], ['removed', '2026-01-31T00:00:00.000Z']);
+  const again = await run(t, ports, '2026-01-31T01:00:00.000Z');
+  assert.equal(again.checked, 1);
+  assert.deepEqual([t.tasks[0].state, t.tasks[0].next_check_at, t.events.at(-1).from_state, t.events.at(-1).to_state], ['removed', '2026-02-28T00:00:00.000Z', 'removed', 'removed']);
+  t.page = LISTED_PAGE;
+  await run(t, ports, '2026-02-28T01:00:00.000Z');
+  assert.deepEqual([t.tasks[0].state, t.tasks[0].attempts], ['still_listed', 1]);
+  const flipped = buildReceiptFromRows(t.events, t.evidence);
+  assert.equal(flipped.status, 're_listed');
+  assert.match(flipped.statement, /^Re-listed, re-filing\. Removed on 15 Jan 2026, last verified clean 31 Jan 2026/);
+  t.page = REMOVED_PAGE;
+  await run(t, ports, '2026-03-31T01:00:00.000Z');
+  assert.deepEqual([t.tasks[0].state, t.tasks[0].attempts], ['removed', 0]);
+});
+
+test('criterion 5: the receipt prints the three dates, never the bare word removed as a standing status, and a flip to re-listed is renderable', async () => {
+  const { t, ports } = tables(REMOVED_PAGE);
+  await run(t, ports, '2026-01-15T06:00:00.000Z');
+  await run(t, ports, '2026-01-31T01:00:00.000Z');
+  const receipt = buildReceiptFromRows(t.events, t.evidence);
+  assert.equal(receipt.status, 'removed');
+  assert.equal(receipt.statement, 'Removed on 15 Jan 2026 · last verified clean 31 Jan 2026 · next check 28 Feb 2026');
+  assert.deepEqual(receipt.dates, { first_clean: '2026-01-15T06:00:00.000Z', last_verified_clean: '2026-01-31T01:00:00.000Z', next_check: '2026-02-28T00:00:00.000Z' });
+  const signed = await signReceipt(receipt, key, { now: new Date('2026-02-01T00:00:00.000Z') });
+  const html = renderReceiptHtml(signed, await verifyReceipt(signed, [Buffer.from(key.publicKeyRaw).toString('base64url')]));
+  assert.ok(html.includes('Removed on 15 Jan 2026 · last verified clean 31 Jan 2026 · next check 28 Feb 2026'));
+  assert.doesNotMatch(html, /Status:\s*removed/i, 'no bare "removed" standing status');
+  t.page = LISTED_PAGE;
+  await run(t, ports, '2026-02-28T01:00:00.000Z');
+  const flipped = buildReceiptFromRows(t.events, t.evidence);
+  const flippedHtml = renderReceiptHtml(await signReceipt(flipped, key), { signature_valid: true, issuer_key_trusted: true });
+  assert.match(flippedHtml, /Re-listed, re-filing/);
+  assert.doesNotMatch(flippedHtml, /Status:\s*removed/i);
+});
+
+test('an unconfirmed receipt with no clean check prints no dates and never 1970', () => {
+  assert.equal(receiptDate(null), null);
+  assert.equal(receiptDate(undefined), null);
+  assert.equal(receiptDate(''), null);
+  assert.equal(receiptDate('2026-11-14T10:00:00.000Z'), '14 Nov 2026');
+  const r = buildReceiptFromRows([{ case_id: CASE, check_index: 1, from_state: 'submitted', to_state: 'recheck_due', outcome: 'unknown', reason_code: null, recipe_id: 'spokeo', recipe_version: 1, evidence_ids: [], created_at: '2026-01-15T06:00:00.000Z' }], []);
+  assert.deepEqual(r.dates, { first_clean: null, last_verified_clean: null, next_check: null });
+  assert.doesNotMatch(JSON.stringify(r), /1970|removed/i);
 });

@@ -119,7 +119,7 @@ function world(cases, page, { failUpdateOnce = false, health = false } = {}) {
   return { state, ports };
 }
 
-test('two signals agree -> the case ends removed, the event names both signals, and the schedule stops', async () => {
+test('two signals agree -> the case is removed, the event names both signals, and it is re-checked at T+30 (decision 7: removed is not closure)', async () => {
   const w = world([caseRow('a')], REMOVED);
   await runDueRechecks({ now: NOW, ports: w.ports });
   const ev = w.state.events.get(checkEventKey('a', 1));
@@ -127,7 +127,7 @@ test('two signals agree -> the case ends removed, the event names both signals, 
   assert.deepEqual([...ev.signals].sort(), ['page_content', 'search_result']);
   assert.equal(ev.from_state, 'submitted');
   assert.equal(w.state.cases[0].state, 'removed');
-  assert.equal(w.state.cases[0].next_check_at, null);
+  assert.equal(w.state.cases[0].next_check_at, '2026-01-31T00:00:00.000Z');
   assert.equal(ev.recipe_version, RECIPES.spokeo.version);
 });
 

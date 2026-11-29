@@ -6,7 +6,7 @@
 //                                  evidence_ids (the removal_evidence rows the check was decided on; migration 20261129100000)
 //   evidence-> removal_evidence    artifact -> kind, plus id, check_index, phase, missing_reason, source_url; r2_key and sha256 may be null
 //   case    <- removal_tasks       submitted_at and checks_done are NOT columns: they come from the event log (see rowToCase)
-//   patch   -> removal_tasks       only state, next_check_at, last_error are columns
+//   patch   -> removal_tasks       only state, next_check_at, last_error, attempts are columns
 
 export const SIGNAL_SEPARATOR = '+';
 
@@ -73,6 +73,17 @@ export function rowToEvidence(row) {
   };
 }
 
+/** Trailing run of `unknown` outcomes among a case's check events, newest first. A conclusive check (listed or removed) ends it. */
+export function unknownStreak(events) {
+  const checks = events.filter((e) => Number.isInteger(e.check_index)).sort((a, b) => b.check_index - a.check_index);
+  let n = 0;
+  for (const e of checks) {
+    if (e.outcome !== 'unknown') break;
+    n++;
+  }
+  return n;
+}
+
 /** The run's `case` from a removal_tasks row plus that case's removal_events rows. */
 export function rowToCase(task, events) {
   const submitted = events.filter((e) => e.to_state === 'submitted').map((e) => new Date(e.created_at).getTime());
@@ -87,12 +98,14 @@ export function rowToCase(task, events) {
     next_check_at: task.next_check_at,
     submitted_at: submitted.length ? new Date(Math.min(...submitted)).toISOString() : null,
     checks_done: checks.length ? Math.max(...checks) : 0,
+    attempts: Number.isInteger(task.attempts) ? task.attempts : 0, // resubmits used (decision 7: still_listed retries at most three times)
+    unknown_streak: unknownStreak(events), // consecutive inconclusive checks, DERIVED from the log (decision 7: three go to human_required)
   };
 }
 
 /** The run's patch has a few fields that are derived, not stored; keep only the real removal_tasks columns. */
 export function casePatchToRow(patch) {
   const out = {};
-  for (const k of ['state', 'next_check_at', 'last_error']) if (k in patch) out[k] = patch[k];
+  for (const k of ['state', 'next_check_at', 'last_error', 'attempts']) if (k in patch) out[k] = patch[k];
   return out;
 }

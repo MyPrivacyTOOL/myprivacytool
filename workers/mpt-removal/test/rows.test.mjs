@@ -103,7 +103,7 @@ test('a run over tables that enforce the SQL rules writes one event and one evid
   assert.equal(t.evidence.length, 2);
   assert.equal(t.refused.length, 0);
   assert.ok(t.evidence.every((e) => e.r2_key === null && e.missing_reason === 'r2_not_provisioned' && /^[0-9a-f]{64}$/.test(e.sha256)));
-  assert.deepEqual({ state: t.tasks[0].state, next: t.tasks[0].next_check_at }, { state: 'removed', next: null });
+  assert.deepEqual({ state: t.tasks[0].state, next: t.tasks[0].next_check_at }, { state: 'removed', next: '2026-01-31T00:00:00.000Z' }); // still ours: re-checked at T+30
   const ev = rowToEvent(t.events.find((e) => e.check_index === 1));
   assert.deepEqual([ev.verdict, ev.signals], ['removed', ['page_content', 'search_result']]);
   // and the receipt built from those rows says removed, because the stored event names both signals

@@ -16,7 +16,10 @@
 --       removal_evidence.source_url  text    the one page URL that was fetched for that capture
 --     The listing URL lives on the evidence row, not on the event: the log is deliberately anonymous and outlives an erased case, evidence is deleted with the case.
 --     evidence_ids is a reference, not a foreign key, for the same reason: erasing a case deletes its evidence and leaves the anonymous log.
---  4. Retention. 968 holds a scan for as long as any case is open, with no end for `blocked` and `human_required`, which only a person can close. Capped here, see section 4.
+--  4. Case lifecycle and retention (owner decision 7, approved 2026-11-29: "state is not closure"). `removed` and `still_listed` are workflow states, not the end of
+--     responsibility: a re-check re-opens a case. Responsibility is its own field: removal_tasks.is_open, with closed_at and closed_reason. is_open goes false only for
+--     cancelled, blocked (no lawful automated route), subscription_ended or superseded, and the guard that keeps a scan out of the purge keys on it, not on a state name
+--     (see section 4). This REPLACES 20261129040000's "open = state not in (removed, still_listed)" and the 30-day cap an earlier draft of this file had.
 --
 -- Not changed here, for the owner: `still_listed` is still "closed" for the purge although the re-check run keeps checking it (see 20261129060000_mpc_11671 header);
 -- (the duplicate 20261129060000 versions were fixed by PR 976 and PR 981, which renamed the grants file to ...061000 and the event-keys file to ...090000).
@@ -61,22 +64,37 @@ comment on column public.removal_events.recipe_id    is 'MPC-11667c. Recipe that
 comment on column public.removal_events.evidence_ids is 'MPC-11667c. removal_evidence ids this event was decided on. A reference, not a foreign key: the log outlives an erased case, the evidence does not.';
 comment on column public.removal_evidence.source_url is 'MPC-11667c. The one page URL fetched for this capture. Deleted with the case; never copied into removal_events.';
 
--- ===== 4. Retention: an open case holds its scan, but blocked and human_required only for 30 days past the scan's own deletion date =====
--- 20261129040000 made every open case hold its scan with no end. `blocked` (the broker needs a CAPTCHA, login or ID check, which we never bypass) and `human_required` (a person must act)
--- are the two states the engine cannot move on its own, so a case nobody picks up would keep a person's email address and scan indefinitely. Every other open state is driven by the engine
--- and keeps the hold. Cap = scans.delete_after + 30 days: four weeks for a person to act after the scan's own 7-day deadline, long enough to cover the T+30 re-check window a
--- submitted request is judged on, short enough that "we keep it until someone closes the case" is never true. After the cap the scan is purged and the case, its evidence rows and its
--- authorisation go with it (the anonymous removal_events log stays); the R2 objects are deleted by the job that deletes a case (MPC-11666). Owner decision: change the interval below.
--- Effect to know about: the 24h / 4h countdown notices skip a kept scan (same function), so a scan held by a blocked / human_required case gets no countdown before the capped purge.
+-- ===== 4. Case lifecycle: is_open / closed_at / closed_reason, and the purge guard keyed on it =====
+alter table public.removal_tasks
+  add column if not exists is_open       boolean     not null default true,
+  add column if not exists closed_at     timestamptz,
+  add column if not exists closed_reason text;
+do $$
+begin
+  if not exists (select 1 from pg_constraint where conrelid = 'public.removal_tasks'::regclass and conname = 'removal_tasks_closed_reason_check') then
+    alter table public.removal_tasks add constraint removal_tasks_closed_reason_check check (closed_reason is null or closed_reason in ('cancelled', 'blocked', 'subscription_ended', 'superseded'));
+  end if;
+  -- closed means: not open, with a time and one of the four reasons; open means none of them. So is_open = false is reachable only through a reason.
+  if not exists (select 1 from pg_constraint where conrelid = 'public.removal_tasks'::regclass and conname = 'removal_tasks_open_closed_consistent_check') then
+    alter table public.removal_tasks add constraint removal_tasks_open_closed_consistent_check
+      check ((is_open and closed_at is null and closed_reason is null) or (not is_open and closed_at is not null and closed_reason is not null));
+  end if;
+end $$;
+comment on column public.removal_tasks.is_open       is 'MPC-11667c (decision 7). Are we still responsible for this case? Independent of state: a removed case is open and is re-checked monthly. False only with a closed_reason: cancelled, blocked, subscription_ended, superseded. No scheduler sets it.';
+comment on column public.removal_tasks.closed_reason is 'MPC-11667c. cancelled | blocked (no lawful automated route) | subscription_ended | superseded. NULL while the case is open.';
+
+-- The purge guard. An open case (is_open) keeps its scan out of the purge, whatever its state; a closed one does not. This replaces the state test of 20261129040000.
+-- RETENTION, read this: nothing here ends the hold on an open case. Decision 7 also says (2.4) a scan must not be kept indefinitely merely because a case stays open, and that the
+-- minimum re-check identifiers should live on the case so the scan can purge once the case is `submitted`. Those two sentences pull against each other (and against its acceptance
+-- criterion 2: a removed case with is_open = true still blocks the purge), and 2.4 needs new columns holding a person's name, city and email hash. NOT implemented; owner to decide.
+-- The 24h / 4h countdown notices skip a kept scan (same function), so a scan held by an open case gets no countdown.
 create or replace function public.mpt_scan_is_kept(p_scan public.scans) returns boolean
 language sql stable security definer set search_path to 'public', 'pg_temp' as $$
   select p_scan.kept_at is not null
       or exists (select 1 from public.account_scans l where l.scans_id = p_scan.id)
       or exists (select 1 from public.accounts a where a.email = lower(p_scan.email_scanned))
       or exists (select 1 from public.removal_tasks r join public.signals g on g.id = r.signal_id
-                  where g.scan_id = p_scan.id
-                    and (r.state not in ('removed', 'still_listed', 'blocked', 'human_required')
-                         or (r.state in ('blocked', 'human_required') and now() < coalesce(p_scan.delete_after, now()) + interval '30 days')));
+                  where g.scan_id = p_scan.id and r.is_open);
 $$;
 
 -- ROLLBACK (data in the new columns is lost; nothing else depends on them yet):
@@ -86,5 +104,7 @@ $$;
 --     drop constraint if exists removal_events_evidence_ids_check;
 --   alter table public.removal_events drop column if exists billable, drop column if exists recipe_id, drop column if exists evidence_ids;
 --   alter table public.removal_evidence drop constraint if exists removal_evidence_source_url_check, drop column if exists source_url;
+--   alter table public.removal_tasks drop constraint if exists removal_tasks_open_closed_consistent_check, drop constraint if exists removal_tasks_closed_reason_check,
+--     drop column if exists is_open, drop column if exists closed_at, drop column if exists closed_reason;
 --   -- and put mpt_scan_is_kept back to the 20261129040000 body: the same four clauses with the last one being
 --   --   exists (select 1 from public.removal_tasks r join public.signals g on g.id = r.signal_id where g.scan_id = p_scan.id and r.state not in ('removed', 'still_listed'))
