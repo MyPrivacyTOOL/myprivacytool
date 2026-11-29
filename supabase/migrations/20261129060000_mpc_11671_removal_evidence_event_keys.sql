@@ -1,0 +1,3 @@
+-- History placeholder (MPC-11667). Version 20261129060000 (mpc_11671_removal_evidence_event_keys) is already applied on the live database (2026-11-29 07:54 UTC, deploy-supabase.yml run 46240116546).
+-- Intentionally empty. The same statements live in 20261129090000_mpc_11671_removal_evidence_event_keys.sql (renamed by PR 981 after the apply; the content is identical and idempotent, so it runs as a no-op against live).
+-- Without this file, `supabase db push` stops with "Remote migration versions not found in local migrations directory" (deploy-supabase.yml run 46259313897). Do not add statements here, and do not rename or delete it.
