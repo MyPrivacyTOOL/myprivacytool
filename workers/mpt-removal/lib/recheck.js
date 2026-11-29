@@ -13,15 +13,18 @@
 //   findEvent(eventKey)     -> the stored event or null
 //   storeEvidence(row)      -> insert-or-ignore on (case_id, check_index, phase, artifact)
 //   evidenceBucket          -> the EVIDENCE R2 binding, or null before MPC-11666
-//   recordEvent(event)      -> { inserted, event }   insert-or-ignore on event.event_key (a UNIQUE column); returns the stored event either way
+//   recordEvent(event)      -> { inserted, event }   insert-or-ignore; returns the stored event either way
 //   updateCase(caseId, patch)
+// Against the real tables (MPC-11667 + migration 20261129060000), lib/rows.js does the mapping: the event key is the unique (case_id, check_index) on
+// removal_events, evidence is unique on (case_id, check_index, phase, kind), and a case's submitted_at and checks_done are derived from removal_events
+// (rowToCase), not stored columns, so updateCase writes only state, next_check_at and last_error (casePatchToRow).
 //   health?                 -> { load(), save(state) }  optional: autoDisable state. A disabled recipe version is skipped, and every outcome is recorded.
 // }
 // recipes defaults to the registered ones.
 
 import { runVerify } from './recipe.js';
 import { assertTransition } from './state.js';
-import { nextCheckAt } from './schedule.js';
+import { nextCheckAfter } from './schedule.js';
 import { storeEvidence } from './evidence.js';
 import { isDisabled, recordOutcome } from './autoDisable.js';
 import { RECIPES } from '../recipes/index.js';
@@ -55,7 +58,7 @@ const patchFor = (c, event) => ({
   checks_done: event.check_index,
   last_checked_at: event.checked_at,
   // Only 'removed' ends the schedule here. Everything else is checked again on the next slot.
-  next_check_at: event.to_state === 'removed' ? null : nextCheckAt(c.submitted_at, event.check_index),
+  next_check_at: event.to_state === 'removed' ? null : nextCheckAfter(c.submitted_at, event.check_index, event.checked_at),
   last_error: null,
 });
 
@@ -67,7 +70,19 @@ export async function runDueRechecks({ now = new Date(), ports, recipes = RECIPE
     const checkIndex = (c.checks_done ?? 0) + 1;
     const eventKey = checkEventKey(c.case_id, checkIndex);
     try {
-      // A previous run already wrote this check's event (crash before updateCase): do not verify again, just finish moving the case.
+      if (!c.submitted_at) throw Object.assign(new Error('no_submitted_at'), { code: 'no_submitted_at' }); // the schedule has nothing to count from
+      // checks_done may be DERIVED from the event log (the tables have no such column), so an event whose case update was lost already counts as done.
+      // It is unapplied when the case is still due as of that event's own time: an applied case always has a next slot strictly after its last check.
+      if ((c.checks_done ?? 0) > 0) {
+        const latest = await ports.findEvent(checkEventKey(c.case_id, c.checks_done));
+        if (latest && c.next_check_at && c.next_check_at <= latest.checked_at) {
+          await ports.updateCase(c.case_id, patchFor(c, latest));
+          summary.resumed++;
+          summary.results.push({ case_id: c.case_id, check_index: latest.check_index, to_state: latest.to_state, resumed: true });
+          continue;
+        }
+      }
+      // A previous run already wrote this check's event (crash before updateCase, with a stored counter): do not verify again, just finish moving the case.
       const existing = await ports.findEvent(eventKey);
       if (existing) {
         await ports.updateCase(c.case_id, patchFor(c, existing));

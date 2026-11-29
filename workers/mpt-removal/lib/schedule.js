@@ -35,3 +35,17 @@ export function nextCheckAt(submittedAt, checksDone) {
 export function recheckDates(submittedAt, count) {
   return Array.from({ length: count }, (_, i) => nextCheckAt(submittedAt, i));
 }
+
+/**
+ * The first scheduled slot at or after the `checksDone`-th that falls strictly AFTER `afterIso` (the time of the check just made). Normally that is the
+ * slot `checksDone` itself. If the scheduler was down and the check ran late, the slots it missed are skipped, so a case is never checked twice in a row
+ * just to catch up. Strictly after also lets a run tell an applied case (next_check_at > the event's time) from one whose update was lost (<=).
+ */
+export function nextCheckAfter(submittedAt, checksDone, afterIso) {
+  const after = toDate(afterIso).getTime();
+  for (let k = checksDone; k < checksDone + 1000; k++) {
+    const t = nextCheckAt(submittedAt, k);
+    if (new Date(t).getTime() > after) return t;
+  }
+  throw new Error('schedule: no slot after that time');
+}

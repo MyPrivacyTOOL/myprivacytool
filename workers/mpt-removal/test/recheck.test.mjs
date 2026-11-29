@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { applyVerdict, runDueRechecks, checkEventKey, RECHECKABLE_STATES } from '../lib/recheck.js';
 import { TransitionError } from '../lib/state.js';
-import { nextCheckAt, recheckDates, addMonthsUTC } from '../lib/schedule.js';
+import { nextCheckAt, nextCheckAfter, recheckDates, addMonthsUTC } from '../lib/schedule.js';
 import { storeEvidence, evidenceKey, EVIDENCE_REASON } from '../lib/evidence.js';
 import { RECIPES } from '../recipes/index.js';
 import { PERSON, json } from './helpers.mjs';
@@ -45,6 +45,13 @@ test('schedule: T+14, then T+30 from submission, then monthly', () => {
   assert.equal(addMonthsUTC('2026-12-15T10:00:00Z', 2).toISOString(), '2027-02-15T10:00:00.000Z');
   assert.throws(() => nextCheckAt(t, -1));
   assert.throws(() => nextCheckAt('not a date', 0));
+});
+
+test('a check that runs late skips the slots it missed, so the case is not checked twice in a row to catch up', () => {
+  const t = '2026-01-01T00:00:00.000Z';
+  assert.equal(nextCheckAfter(t, 1, '2026-01-15T06:00:00.000Z'), '2026-01-31T00:00:00.000Z'); // on time: the normal next slot
+  assert.equal(nextCheckAfter(t, 1, '2026-02-10T00:00:00.000Z'), '2026-02-28T00:00:00.000Z'); // 4 weeks late: T+30 and the 31 Jan slot are behind us
+  assert.equal(nextCheckAfter(t, 0, '2026-01-14T23:59:59.000Z'), '2026-01-15T00:00:00.000Z');
 });
 
 // ---------- evidence ----------
