@@ -5,6 +5,11 @@ export { VERDICTS, validateRecipe, assertRecipe, runVerify } from './lib/recipe.
 export { STATES, TRANSITIONS, assertTransition } from './lib/state.js';
 export { recordOutcome, isDisabled } from './lib/autoDisable.js';
 export { runSubmit } from './lib/run.js';
+// MPC-11671: re-check run, schedule, evidence rows and the signed receipt. Pure logic with injected ports; nothing here is scheduled or mounted.
+export { runDueRechecks, applyVerdict, RECHECKABLE_STATES } from './lib/recheck.js';
+export { nextCheckAt, recheckDates } from './lib/schedule.js';
+export { storeEvidence, EVIDENCE_REASON } from './lib/evidence.js';
+export { buildReceipt, signReceipt, verifyReceipt, renderReceiptHtml, handleReceiptRequest } from './lib/receipt.js';
 export { RECIPES } from './recipes/index.js';
 
 export default {

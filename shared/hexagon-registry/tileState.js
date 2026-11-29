@@ -1,8 +1,8 @@
 // MPC-11541: the one rule for the Live / In build / Planned badge on every /footprint/ tile. Same three words and meanings as the feature-state config
 // (src/config/featureStatus.ts, MPC-9836) and the Footprint Path tiles (src/config/footprintPathTiles.ts): Live = running today; In build = built but off; Planned = documented only.
-//   live      a check that runs today: one of the 54 checks of the web scan (registry.js HEXAGONS), or one of the email checks that are built and run in the report
-//             (EMAIL_SCORED_IDS, MPC-11569: the 6 with build_status "built"). Nothing else is ever Live: a check that does not run is never marked Live,
-//             and an email hexagon that is not built (email-breaches: "not built: terms unconfirmed") stays In build.
+//   live      a check that runs today: one of the 54 checks of the web scan (registry.js HEXAGONS), or a built email check that has been SEEN returning a real
+//             result (EMAIL_LIVE_IDS below). Nothing else is ever Live: a check that does not run, or has never been seen returning anything but "clear", is not marked
+//             Live. An email hexagon that is not built (email-breaches: "not built: terms unconfirmed") stays In build.
 //   in_build  built in the code but not a running check: the built extras (EXTRA_HEXAGON_IDS in channels.js, off until their switch is on) and the catalogue items already
 //             defined in the code that are not Live (the unbuilt email check, Telegram 30, X candidates).
 //   planned   everything else: found in the platform documentation, not built, not checked.
@@ -13,7 +13,16 @@ import { EMAIL_SCORED_IDS } from './scoreV2.js';
 
 export const TILE_LABEL = { live: 'Live', in_build: 'In build', planned: 'Planned' };
 
-const LIVE = new Set([...HEXAGONS.map((h) => h.id), ...EMAIL_SCORED_IDS]);
+/**
+ * MPC-11569: the built email checks that count as Live. Rule from the task: no check goes Live unless it was observed returning real data at least once.
+ * Production (2026-11-07 to 2026-11-27) shows only email-provider has ever returned `found`; the other five built checks have only ever returned `clear`.
+ * They stay In build until an owner probe on a real address records a `found` in docs/probe-results/, then add the id here (and to LIVE_IDS in public/footprint/index.html).
+ */
+export const EMAIL_LIVE_IDS = Object.freeze(['email-provider']);
+/** Built email checks that are not Live yet (waiting for a `found` to be observed). */
+export const EMAIL_BUILT_UNPROVEN_IDS = Object.freeze(EMAIL_SCORED_IDS.filter((id) => !EMAIL_LIVE_IDS.includes(id)));
+
+const LIVE = new Set([...HEXAGONS.map((h) => h.id), ...EMAIL_LIVE_IDS]);
 const EXTRA = new Set(EXTRA_HEXAGON_IDS);
 
 /** @param {{ id: string, status?: string }} item a catalogue item */
