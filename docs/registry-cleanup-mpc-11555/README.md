@@ -53,3 +53,10 @@ The owner said yes to the 5 medium-confidence rows of `channel-key-proposal.csv`
 - Overlap recount: none needed (rows to write: 0; none of these keys moved an Evidence Key's channel count). Breadth divergence 0.
 - Catalogue regenerated from a fresh registry pull. Published count 650; arrival mix A 251, B 266, C 82, D 51. A re-run changes nothing.
 - 5 lines added to `write-log.jsonl` (round 5).
+
+## Round 6 (2026-11-29): the last 10 Channel Keys the owner approved
+The owner said yes to the 10 low-confidence rows of `channel-key-proposal.csv`: 243 (github), 249 (instagram), 260 (zalo), 290 (phone), 305 and 307 (sms), 324 and 326 (x), 334 and 339 (kakaotalk). Each got its Channel Key and nothing else (read back: 10 of 10 at target). The evidence for these is the Data Sources label and field name only; the titles do not name the platform. Every proposed key is now decided: 29 of 29 written, with rows 289, 328 and 346 (MPC-11725) excluded. Blank Channel Keys on data points: 61 to 51.
+
+- Overlap recount: 5 Overlap Channels values rewritten (zalo joined `status_message`, 4 to 5 channels). Second run prints rows to write: 0. Breadth divergence 0.
+- Catalogue regenerated from a fresh registry pull. Published count 650; arrival mix A 251, B 266, C 82, D 51. A re-run changes nothing.
+- 15 lines added to `write-log.jsonl` (round 6).
