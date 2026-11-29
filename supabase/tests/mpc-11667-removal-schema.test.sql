@@ -199,8 +199,8 @@ rollback to savepoint legacy;
 -- in section 7 hid that. So: put the live situation back, apply the fix migration, and read the privileges themselves.
 grant all on table public.removal_events to service_role;
 select pg_temp.assert(has_table_privilege('service_role', 'public.removal_events', 'UPDATE') and has_table_privilege('service_role', 'public.removal_events', 'TRIGGER'), 'fixture: service_role has the wide default privileges, as on live');
-\i supabase/migrations/20261129060000_mpc_11667b_removal_events_grants.sql
-\i supabase/migrations/20261129060000_mpc_11667b_removal_events_grants.sql
+\i supabase/migrations/20261129061000_mpc_11667b_removal_events_grants.sql
+\i supabase/migrations/20261129061000_mpc_11667b_removal_events_grants.sql
 select pg_temp.assert(has_table_privilege('service_role', 'public.removal_events', 'SELECT') and has_table_privilege('service_role', 'public.removal_events', 'INSERT'), 'service_role can read and append');
 select pg_temp.assert(not has_table_privilege('service_role', 'public.removal_events', 'UPDATE'),     'service_role holds no UPDATE on the log');
 select pg_temp.assert(not has_table_privilege('service_role', 'public.removal_events', 'DELETE'),     'service_role holds no DELETE on the log');
