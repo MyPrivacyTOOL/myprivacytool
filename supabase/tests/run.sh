@@ -122,6 +122,10 @@ psql_ "$TEST_URL" -At -f supabase/tests/ck-11491-funnel-links.test.sql
 echo "== recipient log follows the scan (MPC-9893)"
 psql_ "$TEST_URL" -At -f supabase/tests/mpc-9893-recipient-log-follows-scan.test.sql
 psql_ "$TEST_URL" -At -f supabase/tests/mpc-9890-free-record-deletion.test.sql
+echo "== removal engine schema: additive columns, three service_role tables, append-only log, open case survives the purge (MPC-11667)"
+# Placed right after the MPC-9890 test on purpose: the MPC-8659 stage further down re-applies the old mpt_purge_expired_scans (expires_at, status), which production does not run;
+# here it is the baseline's version (delegates to mpt_purge_free_records / mpt_scan_is_kept). The migration is in the post-baseline loop above (applied once); the test applies it twice more and once over legacy rows, inside its own transaction.
+psql_ "$TEST_URL" -At -f supabase/tests/mpc-11667-removal-schema.test.sql
 # Real concurrency: 8 separate connections try to redeem ONE link at the same moment. Exactly one may win.
 psql_ "$TEST_URL" -c "insert into public.profile_snapshots (id, sender_id, update_id, status, scan_version, risk_version, consent, get_chat, photos, expires_at) values ('00000000-0000-0000-0000-0000000000c1', '333', 1, 'complete', 'telegram-baseline-1', 'risk-count-1', '{}', '{}', '{}', now() + interval '90 days')" \
   -c "insert into public.dashboard_links (token_hash, sender_id, snapshot_id, expires_at) values (repeat('e',64), '333', '00000000-0000-0000-0000-0000000000c1', now() + interval '15 minutes')"
