@@ -56,3 +56,20 @@ export function classifyListing({ status, html, identifiers }) {
 export function mentionsEmailConfirmation(html) {
   return /check your (e-?mail|inbox)|confirmation (e-?mail|link)|verify your e-?mail|click the link/i.test(visibleText(html));
 }
+
+/**
+ * Two readings of ONE fetch: the HTTP status and the page content. They are NOT independent signals (same response),
+ * so `agreed` is weaker than the build spec's two-signal rule, which needs a second, separate check (search absence,
+ * or a second fetch). The spike is limited to one fetch and may not scrape Spokeo's search, so it cannot do better.
+ * @returns {{http: 'present'|'gone'|'blocked'|'other', content: 'present'|'gone'|'blocked'|'unknown', agreed: boolean, independent: false}}
+ */
+export function readSignals({ status, html, identifiers }) {
+  const http = BLOCK_STATUSES.has(status) ? 'blocked' : status === 404 || status === 410 ? 'gone' : status === 200 ? 'present' : 'other';
+  const markers = detectBlock({ status: 0, html }); // content markers only, not the status
+  const text = visibleText(html).toLowerCase();
+  const needles = (identifiers ?? []).map((s) => String(s).trim().toLowerCase()).filter(Boolean);
+  const present = needles.length > 0 && needles.every((n) => text.includes(n));
+  const absent = needles.length > 0 && needles.every((n) => !text.includes(n));
+  const content = markers.blocked ? 'blocked' : present ? 'present' : absent && GONE_TEXT.test(text) ? 'gone' : 'unknown';
+  return { http, content, agreed: http === content && http !== 'other', independent: false };
+}
