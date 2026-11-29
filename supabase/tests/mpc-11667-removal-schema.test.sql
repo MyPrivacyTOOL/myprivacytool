@@ -194,5 +194,22 @@ update public.removal_tasks set state = 'discovering' where broker_name = 'B' an
 select pg_temp.assert((select state = 'discovering' from public.removal_tasks where broker_name = 'B' and user_id = '11667000-0000-0000-0000-000000000002'), 're-applying does not undo the engine');
 rollback to savepoint legacy;
 
+-- ===== 10. MPC-11667b: service_role holds only SELECT and INSERT on the log, even where the default ACL hands out everything =====
+-- The first migration's "grant select, insert" cannot take privileges away. Live's default ACL gave service_role all of them, and the trigger error code (42501)
+-- in section 7 hid that. So: put the live situation back, apply the fix migration, and read the privileges themselves.
+grant all on table public.removal_events to service_role;
+select pg_temp.assert(has_table_privilege('service_role', 'public.removal_events', 'UPDATE') and has_table_privilege('service_role', 'public.removal_events', 'TRIGGER'), 'fixture: service_role has the wide default privileges, as on live');
+\i supabase/migrations/20261129060000_mpc_11667b_removal_events_grants.sql
+\i supabase/migrations/20261129060000_mpc_11667b_removal_events_grants.sql
+select pg_temp.assert(has_table_privilege('service_role', 'public.removal_events', 'SELECT') and has_table_privilege('service_role', 'public.removal_events', 'INSERT'), 'service_role can read and append');
+select pg_temp.assert(not has_table_privilege('service_role', 'public.removal_events', 'UPDATE'),     'service_role holds no UPDATE on the log');
+select pg_temp.assert(not has_table_privilege('service_role', 'public.removal_events', 'DELETE'),     'service_role holds no DELETE on the log');
+select pg_temp.assert(not has_table_privilege('service_role', 'public.removal_events', 'TRUNCATE'),   'service_role holds no TRUNCATE on the log');
+select pg_temp.assert(not has_table_privilege('service_role', 'public.removal_events', 'TRIGGER'),    'service_role cannot drop or disable the append-only triggers');
+select pg_temp.assert(not has_table_privilege('service_role', 'public.removal_events', 'REFERENCES'), 'service_role holds no REFERENCES on the log');
+select pg_temp.assert(not has_table_privilege('anon', 'public.removal_events', 'SELECT') and not has_table_privilege('authenticated', 'public.removal_events', 'SELECT'), 'anon and authenticated still hold nothing');
+select pg_temp.assert(pg_temp.try_as('service_role', $q$update public.removal_events set outcome = 'x'$q$) = '42501', 'and an update is refused');
+select pg_temp.assert(pg_temp.try_as('service_role', $q$insert into public.removal_events (case_id, to_state) values (gen_random_uuid(), 'queued')$q$) = '', 'and an append still works');
+
 rollback;
 select 'mpc-11667 removal schema: all assertions passed';
