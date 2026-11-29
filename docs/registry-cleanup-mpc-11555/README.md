@@ -39,3 +39,17 @@ Owner approved: fix the registry side of the arrival-class disagreement, and lis
 All 43 pairs in `duplicate-candidates.csv` are **kept**. The rows carry different information, similar or additional, and are not real duplicates. We do not yet know what each will tell us or whether it is a risk, but we record it. Nothing was dropped, merged, archived or renamed, and the published set stays at 650 (the 627 scenario is not taken). The `my_call` column is my title-level first pass and is superseded by the new `owner_decision` column. Do not re-raise these pairs as duplicates: a row is a duplicate only when the owner has shown it is the same field on the same channel with nothing extra. Recorded on the registry rules page (section 1) and on MPC-11654 (closed).
 
 One thing worth knowing if a pair is ever re-opened: in 20 of the 23 "likely duplicate" pairs the registry-only row has no Reveals text, no Source URL, no Access and no Build Status, so compare it against its source description first. Example, discord / group_membership: row 433 (`dc.member`) reveals nickname, roles, join date, boosting and permissions in the server where the command runs; row 317 has no description and may mean the list of public servers a person is in, which would be a different field.
+
+## Round 4 (2026-11-29): 14 Channel Keys the owner approved
+The owner said yes to the 14 high-confidence rows of `channel-key-proposal.csv` (214, 222, 230, 240, 244, 262, 263, 291, 293, 323, 325, 333, 335, 336). Each got its Channel Key and nothing else (read back: 14 of 14 at target, no other field changed). The other 15 rows of the proposal (5 medium, 10 low) were not approved and stay blank. Blank Channel Keys on data points: 80 to 66.
+
+- Overlap recount: 15 Overlap Channels values rewritten (reddit joined `username`, 13 to 14 channels). Second run prints rows to write: 0. Breadth divergence 0.
+- Catalogue regenerated from a fresh registry pull: the 14 items moved off Cross-channel onto their channel and took its group. Published count 650; arrival mix A 251, B 266, C 82, D 51, unchanged. A re-run changes nothing.
+- 29 lines added to `write-log.jsonl` (round 4).
+
+## Round 5 (2026-11-29): 5 more Channel Keys the owner approved
+The owner said yes to the 5 medium-confidence rows of `channel-key-proposal.csv`: 281, 282, 286 (phone), 306 (sms) and 349 (whatsapp). Each got its Channel Key and nothing else (read back: 5 of 5 at target). The 10 low-confidence rows are not approved and stay blank. Blank Channel Keys on data points: 66 to 61.
+
+- Overlap recount: none needed (rows to write: 0; none of these keys moved an Evidence Key's channel count). Breadth divergence 0.
+- Catalogue regenerated from a fresh registry pull. Published count 650; arrival mix A 251, B 266, C 82, D 51. A re-run changes nothing.
+- 5 lines added to `write-log.jsonl` (round 5).

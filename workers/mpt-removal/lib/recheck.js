@@ -1,0 +1,129 @@
+// MPC-11671 (F4): the re-check run, built on the MPC-11668 engine. It picks the cases that are due, runs the recipe's verify() through
+// runVerify() (so the two-signal rule is the recipe contract's, not a second copy of it), moves the case with assertTransition(), stores
+// evidence, and records ONE event per case per check. A re-run in the same window, or after a crash half way through a case, never writes a
+// second event for the same check.
+//
+// Logic only. The database, R2 and the browser layer are PORTS the caller passes in; none exist yet (MPC-11667 migration, MPC-11666 R2 and queue).
+// Nothing here is wired to a cron, queue or route, and index.js stays inert.
+//
+// ports = {
+//   listDue(nowIso, limit)  -> cases with state in RECHECKABLE_STATES and next_check_at <= nowIso, oldest first.
+//                              case = { case_id, state, recipe_id, submitted_at, checks_done }
+//   fetchPage(case)         -> { page, person, artifacts: [{ phase, artifact, bytes, httpStatus }] }   page/person are runVerify's inputs
+//   findEvent(eventKey)     -> the stored event or null
+//   storeEvidence(row)      -> insert-or-ignore on (case_id, check_index, phase, artifact)
+//   evidenceBucket          -> the EVIDENCE R2 binding, or null before MPC-11666
+//   recordEvent(event)      -> { inserted, event }   insert-or-ignore on event.event_key (a UNIQUE column); returns the stored event either way
+//   updateCase(caseId, patch)
+//   health?                 -> { load(), save(state) }  optional: autoDisable state. A disabled recipe version is skipped, and every outcome is recorded.
+// }
+// recipes defaults to the registered ones.
+
+import { runVerify } from './recipe.js';
+import { assertTransition } from './state.js';
+import { nextCheckAt } from './schedule.js';
+import { storeEvidence } from './evidence.js';
+import { isDisabled, recordOutcome } from './autoDisable.js';
+import { RECIPES } from '../recipes/index.js';
+
+/**
+ * 'submitted' is where a case enters. 'recheck_due' (the last check could not tell) and 'still_listed' are checked again on schedule, otherwise the
+ * T+30 and monthly checks would never run for a case that did not end 'removed' at T+14. A 'removed' case is NOT re-checked here: monitoring and
+ * re-listing detection are out of scope for MPC-11671 (the state table allows removed -> recheck_due for the later monitoring task).
+ */
+export const RECHECKABLE_STATES = Object.freeze(['submitted', 'recheck_due', 'still_listed']);
+
+export const checkEventKey = (caseId, checkIndex) => `${caseId}:check:${checkIndex}`;
+
+/**
+ * The explicit two-signal gate for a re-check. `result` is runVerify()'s answer { verdict, signals }.
+ *   removed -> 'removed'      only through assertTransition, which throws removed_without_evidence unless the result names two distinct signals
+ *                              (page_content AND search_result). runVerify() has already refused a 'removed' verdict from a recipe that declares fewer.
+ *   listed  -> 'still_listed'
+ *   unknown -> 'recheck_due'  one signal, a wall, a failed search: we do not know, so the case stays due. It is never 'removed'.
+ * A case in 'submitted' or 'still_listed' goes through 'recheck_due' first, as the state table requires.
+ */
+export function applyVerdict(fromState, result) {
+  if (fromState !== 'recheck_due') assertTransition(fromState, 'recheck_due');
+  if (result.verdict === 'removed') return assertTransition('recheck_due', 'removed', { evidence: { signals: result.signals } });
+  if (result.verdict === 'listed') return assertTransition('recheck_due', 'still_listed');
+  return 'recheck_due';
+}
+
+const patchFor = (c, event) => ({
+  state: event.to_state,
+  checks_done: event.check_index,
+  last_checked_at: event.checked_at,
+  // Only 'removed' ends the schedule here. Everything else is checked again on the next slot.
+  next_check_at: event.to_state === 'removed' ? null : nextCheckAt(c.submitted_at, event.check_index),
+  last_error: null,
+});
+
+export async function runDueRechecks({ now = new Date(), ports, recipes = RECIPES, limit = 20 }) {
+  const nowIso = now.toISOString();
+  const due = await ports.listDue(nowIso, limit);
+  const summary = { examined: due.length, checked: 0, resumed: 0, skipped_disabled: 0, errors: 0, alerts: [], results: [] };
+  for (const c of due) {
+    const checkIndex = (c.checks_done ?? 0) + 1;
+    const eventKey = checkEventKey(c.case_id, checkIndex);
+    try {
+      // A previous run already wrote this check's event (crash before updateCase): do not verify again, just finish moving the case.
+      const existing = await ports.findEvent(eventKey);
+      if (existing) {
+        await ports.updateCase(c.case_id, patchFor(c, existing));
+        summary.resumed++;
+        summary.results.push({ case_id: c.case_id, check_index: checkIndex, to_state: existing.to_state, resumed: true });
+        continue;
+      }
+      const recipe = recipes[c.recipe_id];
+      if (!recipe) throw Object.assign(new Error('recipe_not_registered'), { name: 'recipe_not_registered' });
+      let healthState = null;
+      if (ports.health) {
+        healthState = await ports.health.load();
+        if (isDisabled(healthState, recipe.id, recipe.version)) {
+          summary.skipped_disabled++;
+          summary.results.push({ case_id: c.case_id, check_index: checkIndex, skipped: 'recipe_disabled' });
+          continue;
+        }
+      }
+      const { page, person, artifacts } = await ports.fetchPage(c);
+      const result = await runVerify(recipe, page, person);
+      const toState = applyVerdict(c.state, result);
+      for (const a of artifacts ?? []) {
+        // Evidence first, so an event never points at evidence that was not written.
+        await ports.storeEvidence(await storeEvidence({ bucket: ports.evidenceBucket, caseId: c.case_id, checkIndex, phase: a.phase ?? 'after', artifact: a.artifact, bytes: a.bytes, httpStatus: a.httpStatus, capturedAt: nowIso }));
+      }
+      const { inserted, event } = await ports.recordEvent({
+        event_key: eventKey,
+        case_id: c.case_id,
+        check_index: checkIndex,
+        checked_at: nowIso,
+        recipe_id: result.recipeId,
+        recipe_version: result.recipeVersion,
+        from_state: c.state,
+        to_state: toState,
+        verdict: result.verdict,
+        signals: result.signals,
+      });
+      if (inserted && ports.health) {
+        const rec = recordOutcome(healthState, { recipeId: result.recipeId, version: result.recipeVersion, outcome: result.outcome });
+        await ports.health.save(rec.state);
+        if (rec.alert) summary.alerts.push(rec.alert);
+      }
+      await ports.updateCase(c.case_id, patchFor(c, event));
+      summary.checked++;
+      summary.results.push({ case_id: c.case_id, check_index: checkIndex, to_state: event.to_state, verdict: event.verdict, resumed: false });
+    } catch (e) {
+      // verify, a transition or storage failed: nothing is recorded, the case stays due and is tried again on the next run. Only the error NAME is kept.
+      const code = String(e?.code ?? e?.name ?? 'Error');
+      summary.errors++;
+      summary.results.push({ case_id: c.case_id, check_index: checkIndex, error: code });
+      try {
+        await ports.updateCase(c.case_id, { last_error: code });
+      } catch {
+        /* nothing more to do */
+      }
+    }
+  }
+  return summary;
+}
