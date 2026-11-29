@@ -104,6 +104,13 @@ test(`${FILE}: Accept analytics then Scan me: gtag loads exactly once, hits are 
   p.ctx.gtag('event', 'after_click');
   assert.equal(p.ctx.dataLayer.length, 3, 'events after the consent point go through');
 });
+test(`${FILE}: issue #248: the GA4 config call keeps Google signals off`, () => {
+  const p = load({ stored: ACCEPT, scan: SCANNED });
+  const config = p.ctx.dataLayer.map((a) => Array.from(a)).filter((a) => a[0] === 'config');
+  assert.equal(config.length, 1);
+  assert.equal(config[0][1], 'G-1BWMDBJSPL');
+  assert.equal(config[0][2]?.allow_google_signals, false);
+});
 test(`${FILE}: Scan me first, then Accept analytics: loads once`, () => {
   const p = load();
   p.scanMe();
