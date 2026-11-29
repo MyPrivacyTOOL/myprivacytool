@@ -15,7 +15,7 @@
 //   evidenceBucket          -> the EVIDENCE R2 binding, or null before MPC-11666
 //   recordEvent(event)      -> { inserted, event }   insert-or-ignore; returns the stored event either way
 //   updateCase(caseId, patch)
-// Against the real tables (MPC-11667 + migration 20261129090000), lib/rows.js does the mapping: the event key is the unique (case_id, check_index) on
+// Against the real tables (MPC-11667 + migration 20261129060000), lib/rows.js does the mapping: the event key is the unique (case_id, check_index) on
 // removal_events, evidence is unique on (case_id, check_index, phase, kind), and a case's submitted_at and checks_done are derived from removal_events
 // (rowToCase), not stored columns, so updateCase writes only state, next_check_at and last_error (casePatchToRow).
 //   health?                 -> { load(), save(state) }  optional: autoDisable state. A disabled recipe version is skipped, and every outcome is recorded.
