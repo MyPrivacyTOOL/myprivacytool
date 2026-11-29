@@ -245,6 +245,22 @@ describe('Supabase engagement + baseline', () => {
     }
     expect(console.error).toHaveBeenCalledWith(expect.stringContaining('SUPABASE_URL is required when ENVIRONMENT=development'));
   });
+  // CK-11624: the staging Worker has no Notion token. It must still answer 200 and write Supabase, without touching Notion.
+  it('a non-production run without NOTION_TOKEN skips Notion and still records engagement', async () => {
+    const e = { ...env, NOTION_TOKEN: undefined, ENVIRONMENT: 'staging', SUPABASE_URL: 'https://nonprod.supabase.co' };
+    const res = await post({ email: 'a@b.co' }, { e });
+    expect(res.status).toBe(200);
+    expect((await res.json()).engagement_recorded).toBe(true);
+    expect(to('api.notion.com')).toHaveLength(0);
+    expect(to('nonprod.supabase.co/rest/v1/mpt_user_engagement')).toHaveLength(1);
+  });
+  it('production (ENVIRONMENT unset) still calls Notion even with no token, and non-production WITH a token still writes to Notion', async () => {
+    await post({ email: 'a@b.co' }, { e: { ...env, NOTION_TOKEN: undefined } });
+    expect(to('api.notion.com/v1/pages')).toHaveLength(1);
+    calls.length = 0;
+    await post({ email: 'a@b.co' }, { e: { ...env, ENVIRONMENT: 'staging', SUPABASE_URL: 'https://nonprod.supabase.co' } });
+    expect(to('api.notion.com/v1/pages')).toHaveLength(1);
+  });
   it('keeps the production fallback when ENVIRONMENT is unset or production', async () => {
     for (const e of [env, { ...env, ENVIRONMENT: 'production' }, { ...env, ENVIRONMENT: ' Production ' }]) {
       calls.length = 0;

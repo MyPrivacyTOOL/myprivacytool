@@ -31,7 +31,8 @@ describe("developer docs match the Workers", () => {
     expect(text).not.toMatch(/auth":"None\. The Worker/);
     expect(e.request.fields.find((f) => f.name === "consent")?.required).toBe(true);
     const src = read(e.source);
-    expect(src.indexOf("Consent required")).toBeLessThan(src.indexOf("const nr = await callRecipient('notion'"));
+    // CK-11624: anchor on the Notion create URL (the one place a lead row is written), not on the variable declaration line, which now carries the non-production skip.
+    expect(src.indexOf("Consent required")).toBeLessThan(src.indexOf("url: 'https://api.notion.com/v1/pages'"));
   });
 
   it("uses the hosts declared in each wrangler.toml (workers.dev, or a custom domain)", () => {
