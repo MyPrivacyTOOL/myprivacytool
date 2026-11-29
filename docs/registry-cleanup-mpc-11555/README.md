@@ -46,3 +46,10 @@ The owner said yes to the 14 high-confidence rows of `channel-key-proposal.csv` 
 - Overlap recount: 15 Overlap Channels values rewritten (reddit joined `username`, 13 to 14 channels). Second run prints rows to write: 0. Breadth divergence 0.
 - Catalogue regenerated from a fresh registry pull: the 14 items moved off Cross-channel onto their channel and took its group. Published count 650; arrival mix A 251, B 266, C 82, D 51, unchanged. A re-run changes nothing.
 - 29 lines added to `write-log.jsonl` (round 4).
+
+## Round 5 (2026-11-29): 5 more Channel Keys the owner approved
+The owner said yes to the 5 medium-confidence rows of `channel-key-proposal.csv`: 281, 282, 286 (phone), 306 (sms) and 349 (whatsapp). Each got its Channel Key and nothing else (read back: 5 of 5 at target). The 10 low-confidence rows are not approved and stay blank. Blank Channel Keys on data points: 66 to 61.
+
+- Overlap recount: none needed (rows to write: 0; none of these keys moved an Evidence Key's channel count). Breadth divergence 0.
+- Catalogue regenerated from a fresh registry pull. Published count 650; arrival mix A 251, B 266, C 82, D 51. A re-run changes nothing.
+- 5 lines added to `write-log.jsonl` (round 5).

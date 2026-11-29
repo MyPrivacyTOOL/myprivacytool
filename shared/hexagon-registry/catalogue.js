@@ -4940,8 +4940,8 @@ export const HEXAGON_CATALOGUE = [
  {
   "id": "reg-281",
   "slug": "call-duration",
-  "channel": "general",
-  "group": "Core",
+  "channel": "phone",
+  "group": "Offline",
   "arrival": "B",
   "risk": "high",
   "label": "Call Duration",
@@ -4957,8 +4957,8 @@ export const HEXAGON_CATALOGUE = [
  {
   "id": "reg-282",
   "slug": "call-timestamp",
-  "channel": "general",
-  "group": "Core",
+  "channel": "phone",
+  "group": "Offline",
   "arrival": "B",
   "risk": "high",
   "label": "Call Timestamp",
@@ -5027,8 +5027,8 @@ export const HEXAGON_CATALOGUE = [
  {
   "id": "reg-286",
   "slug": "call-recording-consent",
-  "channel": "general",
-  "group": "Core",
+  "channel": "phone",
+  "group": "Offline",
   "arrival": "B",
   "risk": "high",
   "label": "Call Recording Consent",
@@ -5367,7 +5367,7 @@ export const HEXAGON_CATALOGUE = [
  {
   "id": "reg-306",
   "slug": "twilio-message-sid",
-  "channel": "general",
+  "channel": "sms",
   "group": "Core",
   "arrival": "B",
   "risk": "high",
@@ -6098,7 +6098,7 @@ export const HEXAGON_CATALOGUE = [
  {
   "id": "reg-349",
   "slug": "cross-channel-group-membership",
-  "channel": "general",
+  "channel": "whatsapp",
   "group": "Core",
   "arrival": "B",
   "risk": "high",
