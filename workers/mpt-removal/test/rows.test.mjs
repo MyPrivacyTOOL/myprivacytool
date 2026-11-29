@@ -1,5 +1,5 @@
 // MPC-11671: the row mapper and a full re-check run over in-memory tables that enforce the same rules as the SQL
-// (migrations 20261129040000 and 20261129060000). node --test, no network, no database.
+// (migrations 20261129040000 and 20261129090000). node --test, no network, no database.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { eventToRow, rowToEvent, evidenceToRow, rowToEvidence, rowToCase, casePatchToRow } from '../lib/rows.js';
@@ -12,9 +12,9 @@ const CASE = '11671000-0000-0000-0000-0000000000c1';
 const PNG = new Uint8Array([137, 80, 78, 71, 1]);
 
 test('an event maps to removal_events columns and back, signals included', () => {
-  const ev = { event_key: `${CASE}:check:1`, case_id: CASE, check_index: 1, checked_at: '2026-01-15T06:00:00.000Z', recipe_version: 1, from_state: 'submitted', to_state: 'removed', verdict: 'removed', signals: ['search_result', 'page_content'] };
+  const ev = { event_key: `${CASE}:check:1`, case_id: CASE, check_index: 1, checked_at: '2026-01-15T06:00:00.000Z', recipe_id: 'spokeo', recipe_version: 1, evidence_ids: ['1166c000-0000-5000-8000-0000000000e1'], from_state: 'submitted', to_state: 'removed', verdict: 'removed', signals: ['search_result', 'page_content'] };
   const row = eventToRow(ev);
-  assert.deepEqual(Object.keys(row).sort(), ['case_id', 'check_index', 'from_state', 'outcome', 'reason_code', 'recipe_version', 'to_state']);
+  assert.deepEqual(Object.keys(row).sort(), ['case_id', 'check_index', 'evidence_ids', 'from_state', 'outcome', 'reason_code', 'recipe_id', 'recipe_version', 'to_state']);
   assert.equal(row.outcome, 'removed');
   assert.equal(row.reason_code, 'page_content+search_result'); // sorted, so the same signals always give the same code
   assert.ok(row.reason_code.length <= 80 && row.outcome.length <= 40);
@@ -104,7 +104,7 @@ test('a run over tables that enforce the SQL rules writes one event and one evid
   assert.equal(t.evidence.length, 2);
   assert.equal(t.refused.length, 0);
   assert.ok(t.evidence.every((e) => e.r2_key === null && e.missing_reason === 'r2_not_provisioned' && /^[0-9a-f]{64}$/.test(e.sha256)));
-  assert.deepEqual({ state: t.tasks[0].state, next: t.tasks[0].next_check_at }, { state: 'removed', next: null });
+  assert.deepEqual({ state: t.tasks[0].state, next: t.tasks[0].next_check_at }, { state: 'removed', next: '2026-01-31T00:00:00.000Z' }); // still ours: re-checked at T+30
   const ev = rowToEvent(t.events.find((e) => e.check_index === 1));
   assert.deepEqual([ev.verdict, ev.signals], ['removed', ['page_content', 'search_result']]);
   // and the receipt built from those rows says removed, because the stored event names both signals
