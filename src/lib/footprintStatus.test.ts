@@ -9,7 +9,7 @@ import FeatureStatus from "@/components/FeatureStatus";
 import { TILE_LABEL, tileState } from "../../shared/hexagon-registry/tileState.js";
 import { HEXAGON_CATALOGUE } from "../../shared/hexagon-registry/catalogue.js";
 import { HEXAGONS } from "../../shared/hexagon-registry/registry.js";
-import { EMAIL_SCORED_IDS } from "../../shared/hexagon-registry/scoreV2.js";
+import { EMAIL_LIVE_IDS, EMAIL_BUILT_UNPROVEN_IDS } from "../../shared/hexagon-registry/tileState.js";
 
 const page = readFileSync("public/footprint/index.html", "utf8");
 const dataset = JSON.parse(readFileSync("public/footprint/hexagons-366.json", "utf8")) as { id: string; tile: string; slug: string; val: string }[];
@@ -28,11 +28,12 @@ describe("/footprint/ status badges", () => {
     for (const d of dataset) expect(d.tile).toBe(tileState(HEXAGON_CATALOGUE.find((i) => i.id === d.id)!));
   });
 
-  it("Live is exactly the 54 web scan checks + the 6 built email checks: the page never shows anything else as Live", () => {
-    expect(dataset.filter((d) => d.tile === "live").map((d) => d.id).sort()).toEqual([...HEXAGONS.map((h) => h.id), ...EMAIL_SCORED_IDS].sort());
-    expect(dataset.filter((d) => d.tile === "live")).toHaveLength(60);
+  it("Live is exactly the 54 web scan checks + the email check(s) seen returning a real result: the page never shows anything else as Live", () => {
+    expect(dataset.filter((d) => d.tile === "live").map((d) => d.id).sort()).toEqual([...HEXAGONS.map((h) => h.id), ...EMAIL_LIVE_IDS].sort());
+    expect(dataset.filter((d) => d.tile === "live")).toHaveLength(55);
     expect(page).toContain("t==='live'&&!LIVE_IDS.has(id)?'planned'"); // a dataset can not make any other item Live
-    for (const id of EMAIL_SCORED_IDS) expect(page).toContain(`'${id}'`);
+    for (const id of EMAIL_LIVE_IDS) expect(page).toContain(`'${id}'`);
+    for (const id of EMAIL_BUILT_UNPROVEN_IDS) { expect(page).not.toContain(`'${id}'`); expect(dataset.find((x) => x.id === id)!.tile).toBe("in_build"); }
     expect(page).not.toContain("'email-breaches'"); // not built: never on the page's Live list
   });
 
