@@ -1,4 +1,4 @@
-// MPC-11671 (F4): when a submitted case is checked again. T+14 days, then T+30 days from submission, then monthly.
+// MPC-11671 (F4, on the MPC-11668 engine): when a submitted case is checked again. T+14 days, then T+30 days from submission, then monthly.
 // "Monthly" = one calendar month at a time after T+30, in UTC, keeping the day of month (clamped to the month's last day, so 31 Jan -> 28 Feb -> 31 Mar).
 // Pure: the caller passes the dates.
 

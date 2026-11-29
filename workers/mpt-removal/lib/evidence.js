@@ -1,4 +1,4 @@
-// MPC-11671 (F4): evidence for one check. Each artifact (screenshot, page HTML) gets one removal_evidence-shaped row with its sha256 and the http_status
+// MPC-11671 (F4, on the MPC-11668 engine): evidence for one check. Each artifact (screenshot, page HTML) gets one removal_evidence-shaped row with its sha256 and the http_status
 // of the fetch. The bytes go to R2 (binding EVIDENCE) when it exists. If it does not (MPC-11666 not done) or the write fails, the row is STILL produced,
 // with r2_key null and a reason code, so evidence is never silently dropped and the hash still proves what was seen.
 // The row shape here is a proposal for MPC-11667's removal_evidence table; the column names follow its description (r2_key, sha256, captured_at).
