@@ -182,15 +182,24 @@ test('a crash after the event but before the case update does not write a second
   assert.equal(w.state.cases[0].state, 'removed');
 });
 
-test('a verify failure records no event, leaves the case due, and keeps only an error code', async () => {
+test('a failed or timed-out FETCH is an unknown check (recorded, case stays due, never removed); an unregistered recipe is an error that records nothing', async () => {
   const w = world([caseRow('a'), caseRow('b', { recipe_id: 'not-a-recipe' })], REMOVED);
   w.ports.fetchPage = async (c) => { if (c.case_id === 'a') throw new TypeError('https://broker.test/?token=abc'); return { page: REMOVED, person: PERSON, artifacts: [] }; };
   const r = await runDueRechecks({ now: NOW, ports: w.ports });
-  assert.equal(r.errors, 2);
-  assert.equal(w.state.events.size, 0);
-  assert.deepEqual(w.state.cases.map((c) => c.state), ['submitted', 'submitted']);
-  assert.equal(w.state.cases[0].last_error, 'TypeError');
+  assert.equal(r.errors, 1); // only the unregistered recipe
+  assert.equal(r.checked, 1);
+  assert.deepEqual([...w.state.events.keys()], [checkEventKey('a', 1)]);
+  const ev = w.state.events.get(checkEventKey('a', 1));
+  assert.equal(ev.verdict, 'unknown');
+  assert.deepEqual(ev.signals, []);
+  assert.equal(ev.to_state, 'recheck_due');
+  assert.deepEqual(w.state.cases.map((c) => c.state), ['recheck_due', 'submitted']);
+  assert.equal(w.state.cases[0].last_error, 'TypeError'); // the error NAME only, never the text with the URL and token
   assert.equal(w.state.cases[1].last_error, 'recipe_not_registered');
+  assert.equal(r.results[0].fetch_failed, 'TypeError');
+  const [row] = [...w.state.evidence.values()];
+  assert.equal(row.missing_reason, EVIDENCE_REASON.CAPTURE_FAILED); // the failure is on record as evidence, not dropped
+  assert.deepEqual(ev.evidence_ids, [row.id]);
 });
 
 test('auto-disable from MPC-11668 is honoured: three unknown checks disable the recipe version, one alert, then cases are skipped', async () => {

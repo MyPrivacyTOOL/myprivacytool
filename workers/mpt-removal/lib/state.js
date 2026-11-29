@@ -2,9 +2,9 @@
 //
 // STATES is the list in the MPC-11667 task ("BUILD — Removal schema and state machine"): queued, discovering, found, submitting,
 // awaiting_email, submitted, recheck_due, removed, still_listed, blocked, human_required.
-// NOTE (checked 2026-11-29): the MPC-11667 migration is NOT on main yet (no removal state column or check constraint exists), so
-// this table is derived from that task description plus the five-step flow in the build spec, not from SQL. When the migration
-// lands, add a test that diffs its check constraint against STATES and fix whichever side is wrong.
+// The MPC-11667 migration (20261129040000) is on main. Its removal_tasks_state_check lists exactly these eleven; test/spine.test.mjs diffs the two,
+// so a twelfth state on either side fails CI. `unknown` is NOT a state: it is a check OUTCOME (listed | removed | unknown, VERDICTS in recipe.js).
+// An unknown check leaves the case in recheck_due. The transition table below is the Worker's own: no SQL enforces transitions.
 
 import { MIN_REMOVAL_SIGNALS, REMOVAL_SIGNALS } from './recipe.js';
 
@@ -28,6 +28,16 @@ export const TRANSITIONS = Object.freeze({
   blocked:        ['queued', 'human_required'],
   human_required: ['queued', 'found', 'submitting', 'blocked'],
 });
+
+/**
+ * The one thing billing may count: a check whose verdict is `removed` AND which names both independent signals. One signal is `unknown`.
+ * Mirror of removal_events.billable (migration 20261129070000), which is the same predicate over verdict/outcome and signals/reason_code;
+ * test/spine.test.mjs keeps the two literals in step. Billing is not built; this is what it will read.
+ */
+export function isBillableCheck(check) {
+  const signals = new Set(Array.isArray(check?.signals) ? check.signals : []);
+  return check?.verdict === 'removed' && signals.size >= MIN_REMOVAL_SIGNALS && REMOVAL_SIGNALS.every((s) => signals.has(s));
+}
 
 export class TransitionError extends Error {
   constructor(code, from, to) {

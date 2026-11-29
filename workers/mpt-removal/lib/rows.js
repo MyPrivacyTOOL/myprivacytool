@@ -2,8 +2,9 @@
 // The run speaks in logical records (an event with a verdict and signals, evidence with a phase and artifact); the tables store them as below.
 // Migration 20261129090000_mpc_11671_removal_evidence_event_keys.sql adds the columns and unique keys these rows rely on.
 //
-//   event   -> removal_events      verdict -> outcome, signals -> reason_code (joined with '+'), check_index, from/to state, recipe_version
-//   evidence-> removal_evidence    artifact -> kind, plus check_index, phase, missing_reason; r2_key and sha256 may be null
+//   event   -> removal_events      verdict -> outcome, signals -> reason_code (joined with '+'), check_index, from/to state, recipe_id, recipe_version,
+//                                  evidence_ids (the removal_evidence rows the check was decided on; migration 20261129070000)
+//   evidence-> removal_evidence    artifact -> kind, plus id, check_index, phase, missing_reason, source_url; r2_key and sha256 may be null
 //   case    <- removal_tasks       submitted_at and checks_done are NOT columns: they come from the event log (see rowToCase)
 //   patch   -> removal_tasks       only state, next_check_at, last_error are columns
 
@@ -15,7 +16,9 @@ export function eventToRow(e) {
     check_index: e.check_index,
     from_state: e.from_state ?? null,
     to_state: e.to_state,
+    recipe_id: e.recipe_id ?? null,
     recipe_version: Number.isInteger(e.recipe_version) ? e.recipe_version : null,
+    evidence_ids: Array.isArray(e.evidence_ids) ? [...e.evidence_ids] : [],
     outcome: e.verdict ?? null, // listed | removed | unknown
     reason_code: Array.isArray(e.signals) && e.signals.length ? [...e.signals].sort().join(SIGNAL_SEPARATOR) : null,
   };
@@ -28,7 +31,9 @@ export function rowToEvent(row) {
     case_id: row.case_id,
     check_index: row.check_index,
     checked_at: row.created_at instanceof Date ? row.created_at.toISOString() : row.created_at,
+    recipe_id: row.recipe_id ?? null,
     recipe_version: row.recipe_version ?? null,
+    evidence_ids: Array.isArray(row.evidence_ids) ? [...row.evidence_ids] : [],
     from_state: row.from_state ?? null,
     to_state: row.to_state,
     verdict: row.outcome ?? null,
@@ -38,6 +43,7 @@ export function rowToEvent(row) {
 
 export function evidenceToRow(e) {
   return {
+    id: e.id ?? null, // null: let the table generate one. storeEvidence() always sets a deterministic id.
     case_id: e.case_id,
     check_index: e.check_index,
     phase: e.phase,
@@ -47,11 +53,13 @@ export function evidenceToRow(e) {
     http_status: e.http_status ?? null,
     captured_at: e.captured_at,
     missing_reason: e.missing_reason ?? null,
+    source_url: e.source_url ?? null,
   };
 }
 
 export function rowToEvidence(row) {
   return {
+    id: row.id ?? null,
     case_id: row.case_id,
     check_index: row.check_index,
     phase: row.phase,
@@ -61,6 +69,7 @@ export function rowToEvidence(row) {
     http_status: row.http_status ?? null,
     captured_at: row.captured_at instanceof Date ? row.captured_at.toISOString() : row.captured_at,
     missing_reason: row.missing_reason ?? null,
+    source_url: row.source_url ?? null,
   };
 }
 

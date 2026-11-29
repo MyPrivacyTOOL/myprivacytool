@@ -67,11 +67,11 @@ select pg_temp.assert((select count(*) = 1 from public.removal_evidence where r2
 
 -- ===== 5. events: one per case per check, still append only =====
 select pg_temp.assert(pg_temp.try_as('service_role', $q$insert into public.removal_events (case_id, check_index, from_state, to_state, recipe_version, outcome, reason_code) select case_id, 1, 'submitted', 'removed', 1, 'removed', 'page_content+search_result' from c$q$) = '', 'the first check is recorded');
-select pg_temp.assert(pg_temp.try_as('service_role', $q$insert into public.removal_events (case_id, check_index, from_state, to_state, outcome) select case_id, 1, 'submitted', 'removed', 'removed' from c$q$) = '23505', 'the same check twice is refused');
-select pg_temp.assert(pg_temp.try_as('service_role', $q$insert into public.removal_events (case_id, check_index, from_state, to_state, outcome) select case_id, 1, 'submitted', 'removed', 'removed' from c on conflict do nothing$q$) = '', 'insert-or-ignore is quiet');
+select pg_temp.assert(pg_temp.try_as('service_role', $q$insert into public.removal_events (case_id, check_index, from_state, to_state, outcome, reason_code) select case_id, 1, 'submitted', 'removed', 'removed', 'page_content+search_result' from c$q$) = '23505', 'the same check twice is refused');
+select pg_temp.assert(pg_temp.try_as('service_role', $q$insert into public.removal_events (case_id, check_index, from_state, to_state, outcome, reason_code) select case_id, 1, 'submitted', 'removed', 'removed', 'page_content+search_result' from c on conflict do nothing$q$) = '', 'insert-or-ignore is quiet');
 select pg_temp.assert((select count(*) = 1 from public.removal_events where case_id = (select case_id from c) and check_index = 1), 'exactly one event for check 1');
-select pg_temp.assert(pg_temp.try_as('service_role', $q$insert into public.removal_events (case_id, check_index, to_state) select case_id, 2, 'recheck_due' from c$q$) = '', 'the next check is a new row');
-select pg_temp.assert(pg_temp.try_as('service_role', $q$insert into public.removal_events (case_id, check_index, to_state) select case_id, 0, 'recheck_due' from c$q$) = '23514', 'check_index starts at 1');
+select pg_temp.assert(pg_temp.try_as('service_role', $q$insert into public.removal_events (case_id, check_index, to_state, outcome) select case_id, 2, 'recheck_due', 'unknown' from c$q$) = '', 'the next check is a new row');
+select pg_temp.assert(pg_temp.try_as('service_role', $q$insert into public.removal_events (case_id, check_index, to_state, outcome) select case_id, 0, 'recheck_due', 'unknown' from c$q$) = '23514', 'check_index starts at 1');
 -- MPC-11667 style events (no check_index) can repeat: they are state changes, not checks
 select pg_temp.assert(pg_temp.try_as('service_role', $q$insert into public.removal_events (case_id, from_state, to_state) select case_id, 'queued', 'discovering' from c$q$) = '', 'a state change with no check_index');
 select pg_temp.assert(pg_temp.try_as('service_role', $q$insert into public.removal_events (case_id, from_state, to_state) select case_id, 'queued', 'discovering' from c$q$) = '', 'and another');

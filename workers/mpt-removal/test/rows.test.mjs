@@ -12,9 +12,9 @@ const CASE = '11671000-0000-0000-0000-0000000000c1';
 const PNG = new Uint8Array([137, 80, 78, 71, 1]);
 
 test('an event maps to removal_events columns and back, signals included', () => {
-  const ev = { event_key: `${CASE}:check:1`, case_id: CASE, check_index: 1, checked_at: '2026-01-15T06:00:00.000Z', recipe_version: 1, from_state: 'submitted', to_state: 'removed', verdict: 'removed', signals: ['search_result', 'page_content'] };
+  const ev = { event_key: `${CASE}:check:1`, case_id: CASE, check_index: 1, checked_at: '2026-01-15T06:00:00.000Z', recipe_id: 'spokeo', recipe_version: 1, evidence_ids: ['1166c000-0000-5000-8000-0000000000e1'], from_state: 'submitted', to_state: 'removed', verdict: 'removed', signals: ['search_result', 'page_content'] };
   const row = eventToRow(ev);
-  assert.deepEqual(Object.keys(row).sort(), ['case_id', 'check_index', 'from_state', 'outcome', 'reason_code', 'recipe_version', 'to_state']);
+  assert.deepEqual(Object.keys(row).sort(), ['case_id', 'check_index', 'evidence_ids', 'from_state', 'outcome', 'reason_code', 'recipe_id', 'recipe_version', 'to_state']);
   assert.equal(row.outcome, 'removed');
   assert.equal(row.reason_code, 'page_content+search_result'); // sorted, so the same signals always give the same code
   assert.ok(row.reason_code.length <= 80 && row.outcome.length <= 40);
