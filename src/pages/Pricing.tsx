@@ -14,7 +14,7 @@ import { useLeadSubmit } from "@/hooks/useLeadSubmit";
 import { submitHubSpotForm, consentFields } from "@/lib/hubspot";
 import { suggestEmail, validateEmail } from "@/lib/formFeedback";
 import { cn } from "@/lib/utils";
-import { PLAN_ROWS, formatMonthlyPrice } from "@/lib/plans";
+import { PLAN_ROWS, formatMonthlyPrice, formatMoney, casePrice, isCasePlan } from "@/lib/plans";
 import {
   trackExperimentCta,
   trackExperimentExposure,
@@ -50,7 +50,10 @@ interface Plan {
 
 const WAITLIST_CTA = { label: "Choose plan", to: `#${WAITLIST_ID}` };
 // MPC-7502: names and prices come from public.plans (src/data/plans.generated.json); paid = any plan that costs money.
-const PAID_PLANS = PLAN_ROWS.filter((p) => p.monthly_price_cents > 0).map((p) => p.name);
+const MONTHLY_ROWS = PLAN_ROWS.filter((p) => !isCasePlan(p));
+const PAID_PLANS = MONTHLY_ROWS.filter((p) => p.monthly_price_cents > 0).map((p) => p.name);
+// MPC-11660: the per-case plan (first listing, each additional listing, per-case cap) is data too; null until public.plans carries it.
+const CASE_PLAN = PLAN_ROWS.find(isCasePlan) ?? null;
 
 const FAQS: { q: string; a: string }[] = [
   {
@@ -79,7 +82,7 @@ const FAQS: { q: string; a: string }[] = [
   },
 ];
 
-const PLANS: Plan[] = PLAN_ROWS.map((p) => ({
+const PLANS: Plan[] = MONTHLY_ROWS.map((p) => ({
   name: p.name,
   scans: p.scans_label,
   note: p.note ?? undefined,
@@ -309,14 +312,28 @@ const Pricing = () => {
         </section>
 
         <section aria-labelledby="removal-billing" className="mt-12 rounded-lg border border-border p-6" data-testid="pricing-removal-billing">
-          <h2 id="removal-billing" className="mb-2 text-xl font-semibold text-foreground">How removal will be priced<FeatureStatus feature="F4" /></h2>
-          <p className="text-muted-foreground">
-            Removal is priced per case, not by subscription. A price for the first listing in a case, a price for each additional listing, and a
-            maximum for any one case will be published here, with the currency, before removal opens.
-          </p>
+          <h2 id="removal-billing" className="mb-2 text-xl font-semibold text-foreground">{CASE_PLAN ? "Removal: pay per confirmed removal" : "How removal will be priced"}<FeatureStatus feature="F4" /></h2>
+          {CASE_PLAN ? (
+            <>
+              <p className="text-muted-foreground" data-testid="pricing-removal-rule">
+                {formatMoney(CASE_PLAN.first_listing_cents, CASE_PLAN.currency)} for the first listing in a case, plus {formatMoney(CASE_PLAN.additional_listing_cents, CASE_PLAN.currency)} for
+                each additional listing, never more than {formatMoney(CASE_PLAN.case_cap_cents, CASE_PLAN.currency)} for one case. Per confirmed removal, per case. Not a subscription.
+              </p>
+              <ul className="mt-3 space-y-1 text-sm text-muted-foreground" data-testid="pricing-removal-examples">
+                {[1, 2, 3].map((n) => (
+                  <li key={n}>{n} confirmed {n === 1 ? "listing" : "listings"}: {formatMoney(casePrice(CASE_PLAN, n), CASE_PLAN.currency)}</li>
+                ))}
+              </ul>
+            </>
+          ) : (
+            <p className="text-muted-foreground">
+              Removal is priced per case, not by subscription. A price for the first listing in a case, a price for each additional listing, and a
+              maximum for any one case will be published here, with the currency, before removal opens.
+            </p>
+          )}
           <p className="mt-3 text-muted-foreground">
             You pay only for a listing that is confirmed removed, which needs two independent checks (the listing page and the broker&apos;s own search)
-            to both show it gone. A listing that is still listed, or that we could not confirm, is never charged. See Terms, section 6.
+            to both show it gone. A listing that is still listed, or that we could not confirm, is never charged. Removal is not open yet. See Terms, section 6.
           </p>
         </section>
 

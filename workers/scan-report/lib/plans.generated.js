@@ -27,5 +27,17 @@ export default [
     "monthly_price_cents": 4999,
     "scans_label": "Unlimited scans",
     "note": null
+  },
+  {
+    "slug": "removal",
+    "name": "Removal",
+    "monthly_price_cents": 0,
+    "scans_label": "Pay per confirmed removal",
+    "note": "Not a subscription. A listing we cannot confirm removed is never charged.",
+    "currency": "hkd",
+    "billing_unit": "case",
+    "first_listing_cents": 25000,
+    "additional_listing_cents": 5000,
+    "case_cap_cents": 70000
   }
 ];
