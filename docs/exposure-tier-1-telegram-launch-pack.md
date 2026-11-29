@@ -100,9 +100,9 @@ TELEGRAM_EXPOSURE_DISPLAY = "on"
 
 Open it as a PR, add the PR to `docs/HELD_PRS.md`, and merge only on Chris's word. After the deploy, send "scan me" from an allow-listed account and check the report starts with `Telegram exposure`. Rollback: revert that PR.
 
-## 4. Fix wizard and re-check are unchanged
+## 4. Fix wizard and re-check
 
-`RISK_VERSION` is still `risk-count-1`, so existing baselines stay comparable with re-checks. The Changes indicator (`3 of 4 settings changed`) is built (`telegramChanges`) but **not shown in the bot yet**; wiring it into the re-check message is a follow-up and needs its own copy review.
+`RISK_VERSION` is still `risk-count-1`, so existing baselines stay comparable with re-checks. With the flag on, the "Scan again" message adds one line: `Changes this re-scan saw: 1 of 4 settings changed.` It counts only changeable settings that the re-scan saw go from returned to not returned. It never reads the "I fixed it" tick or the self-confirmed items (tested: a self-confirmed fix with no observed change reads 0 of 4), and it is not an input to the exposure score. With the flag off the message is unchanged.
 
 ## 5. Proposed wording for "how the Telegram score works" (DRAFT, needs Chris; not published)
 
@@ -141,5 +141,4 @@ Two things the port must decide, because the table above shows they differ:
 2. A calibrated Telegram band, once real scores have been seen. Until then position only.
 3. Web headline: `exposure-v1` is still what web shows. Making the tier-weighted score the web headline is a separate owner-approved flip.
 4. The cross-channel wording (rules page section 10) must be in product copy before any multi-channel view ships.
-5. The Changes indicator is built but not shown in the bot (section 4).
-6. The six Telegram real-user gates in `docs/telegram-rollout-gates.md` are open: the baseline scan is allow-list only, so nothing Telegram can be shown to a real person yet, whatever the score.
+5. The six Telegram real-user gates in `docs/telegram-rollout-gates.md` are open: the baseline scan is allow-list only, so nothing Telegram can be shown to a real person yet, whatever the score.
