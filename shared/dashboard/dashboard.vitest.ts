@@ -202,7 +202,8 @@ describe("data (GET /api/dashboard)", () => {
   it("MPC-10621: says only yes/no whether the sender is an allow-listed test account, never the list", async () => {
     const run = async (env: typeof ENV & { PROBE_TELEGRAM_IDS?: string; TELEGRAM_ID_HMAC_KEY?: string }, sender = "111") => {
       const mem = memoryStore({ snaps: [snap({ id: "s1", sender_id: sender })], links: await seedLink(TOKEN, sender) });
-      const res = await handleData(dataReq(await session(mem)), env, { store: mem.store });
+      // Pin the clock: generated_at is an ISO timestamp, and a real one ending in ".222Z" would match the /222/ assertion below (about 1 run in 1000).
+      const res = await handleData(dataReq(await session(mem)), env, { store: mem.store, now: new Date("2026-01-01T00:00:00.000Z") });
       return { text: await res.text() };
     };
     const flag = (r: { text: string }) => JSON.parse(r.text).baseline.allow_listed_test_account;
