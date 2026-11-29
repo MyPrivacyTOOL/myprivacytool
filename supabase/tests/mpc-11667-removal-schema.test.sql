@@ -115,7 +115,7 @@ update public.removal_evidence set kind = 'screenshot';
 select pg_temp.assert((select updated_at > created_at from public.removal_evidence limit 1), 'updated_at moves on update');
 
 -- ===== 7. removal_events is append only =====
-select pg_temp.assert(pg_temp.try_as('service_role', $q$insert into public.removal_events (case_id, from_state, to_state, recipe_version, duration_ms, outcome, reason_code) values (gen_random_uuid(), null, 'queued', 1, 12, 'ok', 'created')$q$) = '', 'service_role appends an event');
+select pg_temp.assert(pg_temp.try_as('service_role', $q$insert into public.removal_events (case_id, from_state, to_state, recipe_version, duration_ms, outcome, reason_code) values (gen_random_uuid(), null, 'queued', 1, 12, 'unknown', 'created')$q$) = '', 'service_role appends an event');
 select pg_temp.assert(pg_temp.try_as('service_role', $q$insert into public.removal_events (case_id, from_state, to_state) values (gen_random_uuid(), 'queued', 'discovering')$q$) = '', 'a second event');
 select pg_temp.assert(pg_temp.try_as('service_role', $q$insert into public.removal_events (case_id, to_state) values (gen_random_uuid(), 'gone')$q$) = '23514', 'an unknown to_state is refused');
 select pg_temp.assert(pg_temp.try_as('service_role', $q$insert into public.removal_events (case_id, from_state, to_state) values (gen_random_uuid(), 'gone', 'queued')$q$) = '23514', 'an unknown from_state is refused');
