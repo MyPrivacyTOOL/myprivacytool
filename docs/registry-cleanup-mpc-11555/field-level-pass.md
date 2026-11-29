@@ -8,7 +8,7 @@ Owner rule (2026-11-29): keep both rows when they differ in any way. Overlap is 
 
 The ask was to find each registry-only twin's original description in the Notion discovery and OSINT source pages, compare field and channel, and write a verdict with evidence.
 
-**No such description exists.** None of the 25 registry-only twins that were searched has its own description in any Notion discovery, OSINT, Gap Analysis or audit page, and none has text in its registry page body or Reveals. What each twin has is a provenance label (Data Sources: "Standard <channel> API/OSINT" or "Manual Discovery") and a template Wipe Protocol line. The shared Evidence Keys were assigned by title match on 2026-11-27 (MPC-11493), so a shared key is not evidence of the same data.
+**No such description exists.** None of the 43 registry-only twin rows has its own description in any Notion discovery, OSINT, Gap Analysis or audit page, and none has text in its registry page body or Reveals. What each twin has is a provenance label (Data Sources: "Standard <channel> API/OSINT" or "Manual Discovery") and a template Wipe Protocol line. The shared Evidence Keys were assigned by title match on 2026-11-27 (MPC-11493), so a shared key is not evidence of the same data.
 
 So every verdict below compares the approved row's source text (Full Discovery, Signal Registry, Channel Signal Availability pages) with the closest source text for the twin's field name, class and channel. The source pages are unverified drafts, mostly from search summaries.
 
