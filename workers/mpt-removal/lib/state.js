@@ -21,11 +21,13 @@ export const TRANSITIONS = Object.freeze({
   submitting:     ['awaiting_email', 'submitted', 'blocked', 'human_required'],
   awaiting_email: ['submitted', 'blocked', 'human_required'],
   submitted:      ['recheck_due', 'blocked'],
-  recheck_due:    ['removed', 'still_listed', 'blocked', 'human_required'],
+  // recheck_due -> recheck_due is the inconclusive check (decision 7, 2.2): the case stays due; 'unknown' is the check's OUTCOME, not a state. Three in a row go to human_required.
+  recheck_due:    ['recheck_due', 'removed', 'still_listed', 'blocked', 'human_required'],
   // removed is not terminal: one monthly re-check of removed cases is in v1 (build spec risk "scope creep into monitoring").
-  removed:        ['recheck_due'],
+  removed:        ['recheck_due'], // decision 7: re-check re-opens a case (T+30, then monthly)
   still_listed:   ['submitting', 'recheck_due', 'blocked', 'human_required'],
-  blocked:        ['queued', 'human_required'],
+  // blocked / human_required -> submitting is an explicit human action only, never the scheduler (the re-check run does not pick these states up).
+  blocked:        ['queued', 'submitting', 'human_required'],
   human_required: ['queued', 'found', 'submitting', 'blocked'],
 });
 
@@ -38,6 +40,10 @@ export function isBillableCheck(check) {
   const signals = new Set(Array.isArray(check?.signals) ? check.signals : []);
   return check?.verdict === 'removed' && signals.size >= MIN_REMOVAL_SIGNALS && REMOVAL_SIGNALS.every((s) => signals.has(s));
 }
+
+/** Decision 7, 2.2: three inconclusive re-checks in a row, or a fourth failed removal (three resubmits used), hand the case to a person. */
+export const MAX_INCONCLUSIVE_CHECKS = 3;
+export const MAX_RESUBMITS = 3;
 
 export class TransitionError extends Error {
   constructor(code, from, to) {
@@ -60,7 +66,7 @@ export function canTransition(from, to) {
 export function assertTransition(from, to, ctx = {}) {
   if (!STATES.includes(from)) throw new TransitionError('unknown_state', from, to);
   if (!STATES.includes(to)) throw new TransitionError('unknown_state', from, to);
-  if (from === to) throw new TransitionError('no_op_transition', from, to);
+  if (from === to && !TRANSITIONS[from].includes(to)) throw new TransitionError('no_op_transition', from, to);
   if (!TRANSITIONS[from].includes(to)) throw new TransitionError('invalid_transition', from, to);
   if (to === 'removed') {
     const sig = ctx && ctx.evidence && Array.isArray(ctx.evidence.signals) ? ctx.evidence.signals : [];

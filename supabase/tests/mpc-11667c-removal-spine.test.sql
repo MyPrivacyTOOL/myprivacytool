@@ -85,51 +85,56 @@ select pg_temp.assert((select count(*) = 1 and bool_and(v.sha256 = repeat('a', 6
   where e.check_index = 6 and e.recipe_id = 'spokeo' and e.recipe_version = 1 and e.billable), 'the check, its recipe, its evidence hash, status and page URL come back from the two tables alone');
 select pg_temp.assert(not exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'removal_events' and (column_name ~* '(^|_)(user|email|mail|url|ip)(_|$)' or udt_name = 'inet')), 'the log still holds no person, address or URL');
 
--- ===== 6. retention: blocked / human_required hold a scan for 30 days past its own deadline, then stop =====
--- case c1 -> state by state, with the scan's delete_after moved around. delete_after is the time the scan is purged.
+-- ===== 6. case lifecycle (decision 7): is_open / closed_at / closed_reason, and the purge guard keyed on is_open =====
+select pg_temp.assert((select count(*) = 3 from information_schema.columns where table_schema = 'public' and table_name = 'removal_tasks' and column_name in ('is_open','closed_at','closed_reason')), 'the three lifecycle columns exist');
+select pg_temp.assert((select is_open and closed_at is null and closed_reason is null from public.removal_tasks where id = '1166c000-0000-0000-0000-0000000000c1'), 'a case starts open');
+-- is_open = false is reachable only through one of the four reasons
+select pg_temp.assert(pg_temp.try_as('service_role', $q$update public.removal_tasks set is_open = false where id = '1166c000-0000-0000-0000-0000000000c1'$q$) = '23514', 'closing without a time and a reason is refused');
+select pg_temp.assert(pg_temp.try_as('service_role', $q$update public.removal_tasks set is_open = false, closed_at = now() where id = '1166c000-0000-0000-0000-0000000000c1'$q$) = '23514', 'closing without a reason is refused');
+select pg_temp.assert(pg_temp.try_as('service_role', $q$update public.removal_tasks set is_open = false, closed_at = now(), closed_reason = 'removed' where id = '1166c000-0000-0000-0000-0000000000c1'$q$) = '23514', 'a state name is not a reason to close');
+select pg_temp.assert(pg_temp.try_as('service_role', $q$update public.removal_tasks set is_open = false, closed_at = now(), closed_reason = 'still_listed' where id = '1166c000-0000-0000-0000-0000000000c1'$q$) = '23514', 'neither is still_listed');
+select pg_temp.assert(pg_temp.try_as('service_role', $q$update public.removal_tasks set closed_reason = 'cancelled' where id = '1166c000-0000-0000-0000-0000000000c1'$q$) = '23514', 'a reason on an open case is refused');
+select pg_temp.assert(pg_temp.try_as('service_role', $q$update public.removal_tasks set closed_at = now() where id = '1166c000-0000-0000-0000-0000000000c1'$q$) = '23514', 'a close time on an open case is refused');
 do $$
-declare st text; sid constant uuid := '1166c000-0000-0000-0000-0000000000a1';
+declare r text; sid constant uuid := '1166c000-0000-0000-0000-0000000000a1'; cid constant uuid := '1166c000-0000-0000-0000-0000000000c1'; st text;
 begin
-  update public.scans set delete_after = now() - interval '10 days' where id = sid;
-  foreach st in array array['blocked','human_required'] loop
-    update public.removal_tasks set state = st where id = '1166c000-0000-0000-0000-0000000000c1';
-    perform pg_temp.assert((select public.mpt_scan_is_kept(s) from public.scans s where s.id = sid), st || ': 10 days past delete_after, inside the cap: held');
+  -- every state holds the scan while the case is open, however old the scan: a removed case is still ours
+  update public.scans set delete_after = now() - interval '400 days' where id = sid;
+  foreach st in array array['queued','discovering','found','submitting','awaiting_email','submitted','recheck_due','removed','still_listed','blocked','human_required'] loop
+    update public.removal_tasks set state = st where id = cid;
+    perform pg_temp.assert((select public.mpt_scan_is_kept(s) from public.scans s where s.id = sid), st || ': open, so the scan is held');
   end loop;
-  update public.scans set delete_after = now() - interval '29 days' where id = sid;
-  update public.removal_tasks set state = 'blocked' where id = '1166c000-0000-0000-0000-0000000000c1';
-  perform pg_temp.assert((select public.mpt_scan_is_kept(s) from public.scans s where s.id = sid), 'blocked: 29 days past, still inside the cap');
-  update public.scans set delete_after = now() - interval '31 days' where id = sid;
-  foreach st in array array['blocked','human_required'] loop
-    update public.removal_tasks set state = st where id = '1166c000-0000-0000-0000-0000000000c1';
-    perform pg_temp.assert(not (select public.mpt_scan_is_kept(s) from public.scans s where s.id = sid), st || ': 31 days past delete_after, past the cap: released');
+  -- each of the four reasons closes the case and releases the scan, whatever the state
+  foreach r in array array['cancelled','blocked','subscription_ended','superseded'] loop
+    update public.removal_tasks set state = 'removed', is_open = false, closed_at = now(), closed_reason = r where id = cid;
+    perform pg_temp.assert(not (select public.mpt_scan_is_kept(s) from public.scans s where s.id = sid), r || ': closed, the scan is released');
+    perform pg_temp.assert((select state = 'removed' and not is_open from public.removal_tasks where id = cid), 'closing leaves state alone');
+    update public.removal_tasks set is_open = true, closed_at = null, closed_reason = null where id = cid;
   end loop;
-  -- the engine-driven open states keep their hold however old the scan is (the cap is for the two states only a person can move)
-  foreach st in array array['queued','discovering','found','submitting','awaiting_email','submitted','recheck_due'] loop
-    update public.removal_tasks set state = st where id = '1166c000-0000-0000-0000-0000000000c1';
-    perform pg_temp.assert((select public.mpt_scan_is_kept(s) from public.scans s where s.id = sid), st || ': engine-driven, still held');
-  end loop;
-  foreach st in array array['removed','still_listed'] loop
-    update public.removal_tasks set state = st where id = '1166c000-0000-0000-0000-0000000000c1';
-    perform pg_temp.assert(not (select public.mpt_scan_is_kept(s) from public.scans s where s.id = sid), st || ': closed, released');
-  end loop;
+  -- a closed case whose state is NOT removed or still_listed also releases it: the guard keys on is_open, not on a state name
+  update public.removal_tasks set state = 'human_required', is_open = false, closed_at = now(), closed_reason = 'blocked' where id = cid;
+  perform pg_temp.assert(not (select public.mpt_scan_is_kept(s) from public.scans s where s.id = sid), 'closed in human_required: released');
+  update public.removal_tasks set is_open = true, closed_at = null, closed_reason = null where id = cid;
   -- the older reasons to keep a scan are unchanged
+  update public.removal_tasks set state = 'removed', is_open = false, closed_at = now(), closed_reason = 'cancelled' where id = cid;
   update public.scans set kept_at = now() where id = sid;
-  perform pg_temp.assert((select public.mpt_scan_is_kept(s) from public.scans s where s.id = sid), 'kept_at still keeps a scan, past any cap');
+  perform pg_temp.assert((select public.mpt_scan_is_kept(s) from public.scans s where s.id = sid), 'kept_at still keeps a scan');
   update public.scans set kept_at = null where id = sid;
 end $$;
--- and the purge itself honours it: past the cap the scan, its case and its evidence rows go; the anonymous log stays
+-- and the purge itself honours it
 do $$
-declare sid constant uuid := '1166c000-0000-0000-0000-0000000000a1'; n_events int;
+declare sid constant uuid := '1166c000-0000-0000-0000-0000000000a1'; cid constant uuid := '1166c000-0000-0000-0000-0000000000c1'; n_events int;
 begin
   select count(*) into n_events from public.removal_events;
-  update public.removal_tasks set state = 'human_required' where id = '1166c000-0000-0000-0000-0000000000c1';
   update public.scans set delete_after = now() - interval '5 days' where id = sid;
+  update public.removal_tasks set state = 'removed', is_open = true, closed_at = null, closed_reason = null where id = cid;
   perform public.mpt_purge_expired_scans(false);
-  perform pg_temp.assert(exists (select 1 from public.scans where id = sid), 'inside the cap the purge leaves the scan');
-  update public.scans set delete_after = now() - interval '31 days' where id = sid;
+  perform pg_temp.assert(exists (select 1 from public.scans where id = sid), 'a removed case that is still open keeps its scan through the purge');
+  perform pg_temp.assert(exists (select 1 from public.removal_evidence where id = '1166c000-0000-0000-0000-0000000000e1'), 'and its evidence');
+  update public.removal_tasks set is_open = false, closed_at = now(), closed_reason = 'subscription_ended' where id = cid;
   perform public.mpt_purge_expired_scans(false);
-  perform pg_temp.assert(not exists (select 1 from public.scans where id = sid), 'past the cap the purge takes the scan');
-  perform pg_temp.assert(not exists (select 1 from public.removal_tasks where id = '1166c000-0000-0000-0000-0000000000c1'), 'and its case');
+  perform pg_temp.assert(not exists (select 1 from public.scans where id = sid), 'once closed the purge takes the scan');
+  perform pg_temp.assert(not exists (select 1 from public.removal_tasks where id = cid), 'and its case');
   perform pg_temp.assert(not exists (select 1 from public.removal_evidence where id = '1166c000-0000-0000-0000-0000000000e1'), 'and its evidence rows (and the source URL with them)');
   perform pg_temp.assert((select count(*) = n_events from public.removal_events), 'the anonymous log is untouched');
 end $$;
