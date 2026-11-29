@@ -1,4 +1,4 @@
--- MPC-11667c: assertions for migration 20261129070000_mpc_11667c_removal_spine_reconcile.sql. Throwaway database only. SYNTHETIC identities only (example.test).
+-- MPC-11667c: assertions for migration 20261129100000_mpc_11667c_removal_spine_reconcile.sql. Throwaway database only. SYNTHETIC identities only (example.test).
 -- supabase/tests/run.sh has already applied the migration once (post-baseline loop). Every check RAISES on failure; the file rolls back.
 \set ON_ERROR_STOP on
 begin;
@@ -19,8 +19,8 @@ create temp table shape_before as
          (select string_agg(conname, ',' order by conname) from pg_constraint where conrelid::regclass::text like 'public.removal\_%') as cons,
          (select string_agg(tgname, ',' order by tgname) from pg_trigger where tgrelid::regclass::text like 'public.removal\_%' and not tgisinternal) as trg,
          (select prosrc from pg_proc where oid = 'public.mpt_scan_is_kept(public.scans)'::regprocedure) as fn;
-\i supabase/migrations/20261129070000_mpc_11667c_removal_spine_reconcile.sql
-\i supabase/migrations/20261129070000_mpc_11667c_removal_spine_reconcile.sql
+\i supabase/migrations/20261129100000_mpc_11667c_removal_spine_reconcile.sql
+\i supabase/migrations/20261129100000_mpc_11667c_removal_spine_reconcile.sql
 select pg_temp.assert((select b.cols is not distinct from
     (select string_agg(table_name || '.' || column_name || ':' || data_type || ':' || is_nullable || ':' || coalesce(column_default, '') || ':' || coalesce(generation_expression, ''), ',' order by table_name, column_name)
        from information_schema.columns where table_schema = 'public' and table_name in ('removal_tasks','removal_evidence','removal_events','removal_authorisations'))

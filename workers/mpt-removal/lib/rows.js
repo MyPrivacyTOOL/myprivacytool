@@ -3,7 +3,7 @@
 // Migration 20261129090000_mpc_11671_removal_evidence_event_keys.sql adds the columns and unique keys these rows rely on.
 //
 //   event   -> removal_events      verdict -> outcome, signals -> reason_code (joined with '+'), check_index, from/to state, recipe_id, recipe_version,
-//                                  evidence_ids (the removal_evidence rows the check was decided on; migration 20261129070000)
+//                                  evidence_ids (the removal_evidence rows the check was decided on; migration 20261129100000)
 //   evidence-> removal_evidence    artifact -> kind, plus id, check_index, phase, missing_reason, source_url; r2_key and sha256 may be null
 //   case    <- removal_tasks       submitted_at and checks_done are NOT columns: they come from the event log (see rowToCase)
 //   patch   -> removal_tasks       only state, next_check_at, last_error are columns

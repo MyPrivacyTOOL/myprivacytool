@@ -24,8 +24,8 @@ import { PERSON, json, html } from './helpers.mjs';
 const MIGRATIONS = fileURLToPath(new URL('../../../supabase/migrations/', import.meta.url));
 const read = (prefix) => readFileSync(MIGRATIONS + readdirSync(MIGRATIONS).find((f) => f.startsWith(prefix)), 'utf8');
 const SCHEMA = read('20261129040000_');
-const SPINE_FILE = readdirSync(MIGRATIONS).find((f) => f.startsWith('20261129070000_'));
-const SPINE = read('20261129070000_');
+const SPINE_FILE = readdirSync(MIGRATIONS).find((f) => f.startsWith('20261129100000_'));
+const SPINE = read('20261129100000_');
 const list = (text) => [...text.matchAll(/'([a-z_]+)'/g)].map((m) => m[1]);
 
 // ---------- one vocabulary, in code and in SQL ----------
@@ -54,6 +54,15 @@ test('the SQL billable predicate is the JS one: removed, with the two signals, s
   assert.ok(SPINE.includes(`reason_code = '${code}'`), 'the migration names the same two-signal code rows.js writes');
   const rowCode = eventToRow({ case_id: 'c', check_index: 1, to_state: 'removed', verdict: 'removed', signals: ['search_result', 'page_content'] }).reason_code;
   assert.equal(rowCode, code);
+});
+
+test('the migration sorts AFTER every migration it depends on (the one that adds check_index), so a rename of either cannot reorder them silently', () => {
+  const all = readdirSync(MIGRATIONS).filter((f) => f.endsWith('.sql')).sort();
+  const adds = all.filter((f) => /add column if not exists check_index/.test(readFileSync(MIGRATIONS + f, 'utf8')));
+  assert.ok(adds.length >= 1, 'found the migration that adds removal_events.check_index');
+  for (const f of adds) assert.ok(all.indexOf(SPINE_FILE) > all.indexOf(f), `${SPINE_FILE} must sort after ${f}`);
+  const versions = all.map((f) => f.slice(0, 14));
+  assert.equal(new Set(versions).size, versions.length, 'no two migration files share a version');
 });
 
 test('the migration is later than the last known version, ends with its rollback, and the flag is off in wrangler.toml', () => {

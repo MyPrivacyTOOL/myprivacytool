@@ -19,7 +19,8 @@
 --  4. Retention. 968 holds a scan for as long as any case is open, with no end for `blocked` and `human_required`, which only a person can close. Capped here, see section 4.
 --
 -- Not changed here, for the owner: `still_listed` is still "closed" for the purge although the re-check run keeps checking it (see 20261129060000_mpc_11671 header);
--- the two files that share version 20261129060000 (see the merge plan: check `supabase migration list` before applying anything).
+-- (the duplicate 20261129060000 versions were fixed by PR 976 and PR 981, which renamed the grants file to ...061000 and the event-keys file to ...090000).
+-- ORDER: this file must sort AFTER 20261129090000_mpc_11671_removal_evidence_event_keys.sql: it uses removal_events.check_index, which that file adds. spine.test.mjs checks it.
 
 -- ===== 1 + 2. removal_events: columns, then constraints =====
 alter table public.removal_events
