@@ -31,7 +31,7 @@ export const TRANSITIONS = Object.freeze({
 
 /**
  * The one thing billing may count: a check whose verdict is `removed` AND which names both independent signals. One signal is `unknown`.
- * Mirror of removal_events.billable (migration 20261129070000), which is the same predicate over verdict/outcome and signals/reason_code;
+ * Mirror of removal_events.billable (migration 20261129100000), which is the same predicate over verdict/outcome and signals/reason_code;
  * test/spine.test.mjs keeps the two literals in step. Billing is not built; this is what it will read.
  */
 export function isBillableCheck(check) {
