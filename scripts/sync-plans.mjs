@@ -10,7 +10,7 @@ export const SNAPSHOT = fileURLToPath(new URL("../src/data/plans.generated.json"
 // The same public project and publishable key the site already uses for /newsletter (src/pages/Newsletter.tsx).
 const DEFAULT_URL = "https://xmdmkumwxpgahmlweuug.supabase.co";
 const DEFAULT_KEY = "sb_publishable_4Nn6HUiPhuUqCgS04tvU0Q_3Ua6R2tV";
-// MPC-11660: the per-case columns come with the 20261129080000 migration. Until it is applied this select answers 400, validatePlans never runs and the committed snapshot is kept.
+// MPC-11660: the per-case columns come with the 20261130160000 migration. Until it is applied this select answers 400, validatePlans never runs and the committed snapshot is kept.
 const COLUMNS = "slug,name,monthly_price_cents,scans_label,note,sort_order,currency,billing_unit,first_listing_cents,additional_listing_cents,case_cap_cents";
 
 // Returns the rows to publish (ordered, without sort_order) or throws with the reason the data cannot be trusted.

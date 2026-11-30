@@ -1,4 +1,4 @@
--- MPC-11660: assertions for 20261129080000_mpc_11660_plans_per_case.sql and 20261129080100_mpc_11660_removal_charge_gate.sql. Throwaway database only. SYNTHETIC identities only (example.test).
+-- MPC-11660: assertions for 20261130160000_mpc_11660_plans_per_case.sql and 20261130160100_mpc_11660_removal_charge_gate.sql. Throwaway database only. SYNTHETIC identities only (example.test).
 -- supabase/tests/run.sh has already applied both migrations once (post-baseline loop). Every check RAISES on failure; the file rolls back.
 \set ON_ERROR_STOP on
 begin;
@@ -13,8 +13,8 @@ create or replace function pg_temp.try_as(role_name text, stmt text) returns tex
 
 -- ===== 1. applying both again is clean =====
 create temp table plans_before as select to_jsonb(p) as r from public.plans p;
-\i supabase/migrations/20261129080000_mpc_11660_plans_per_case.sql
-\i supabase/migrations/20261129080100_mpc_11660_removal_charge_gate.sql
+\i supabase/migrations/20261130160000_mpc_11660_plans_per_case.sql
+\i supabase/migrations/20261130160100_mpc_11660_removal_charge_gate.sql
 select pg_temp.assert((select count(*) from public.plans) = (select count(*) from plans_before)
   and not exists (select 1 from public.plans p where to_jsonb(p) not in (select r from plans_before)), 'applying twice changes no plans row');
 
@@ -56,51 +56,50 @@ create or replace function pg_temp.cid(n int) returns uuid language sql as $$ se
 -- 1: removed, two signals                                  -> billable
 update public.removal_tasks set state = 'removed' where case_id = pg_temp.cid(1);
 insert into public.removal_events (case_id, check_index, from_state, to_state, outcome, reason_code) values (pg_temp.cid(1), 1, 'recheck_due', 'removed', 'removed', 'page_content+search_result');
--- 2: state says removed, but the event names ONE signal    -> not billable (a one-signal removed must never charge, even if a bug let the state through)
-update public.removal_tasks set state = 'removed' where case_id = pg_temp.cid(2);
-insert into public.removal_events (case_id, check_index, from_state, to_state, outcome, reason_code) values (pg_temp.cid(2), 1, 'recheck_due', 'removed', 'removed', 'page_content');
--- 3: state removed, latest event verdict unknown            -> not billable
-update public.removal_tasks set state = 'removed' where case_id = pg_temp.cid(3);
-insert into public.removal_events (case_id, check_index, from_state, to_state, outcome, reason_code) values (pg_temp.cid(3), 1, 'recheck_due', 'removed', 'unknown', 'page_content+search_result');
--- 4: still submitted (unconfirmed)                           -> not billable
+-- 2: a check that saw ONE signal can only be `unknown`; the database refuses to record it as removed (MPC-11667c), so it can never be billable
+select pg_temp.assert(pg_temp.try_as('service_role', format($q$insert into public.removal_events (case_id, check_index, from_state, to_state, outcome, reason_code) values (%L, 1, 'recheck_due', 'removed', 'removed', 'page_content')$q$, pg_temp.cid(2))) = '23514', 'a one-signal removed event is refused by the database');
+insert into public.removal_events (case_id, check_index, from_state, to_state, outcome, reason_code) values (pg_temp.cid(2), 1, 'recheck_due', 'recheck_due', 'unknown', 'page_content');
+-- 3: an unknown check, even naming both signals             -> not billable
+insert into public.removal_events (case_id, check_index, from_state, to_state, outcome, reason_code) values (pg_temp.cid(3), 1, 'recheck_due', 'recheck_due', 'unknown', 'page_content+search_result');
+-- 4: still submitted (unconfirmed), no check yet            -> not billable
 update public.removal_tasks set state = 'submitted' where case_id = pg_temp.cid(4);
 -- 5: still_listed                                            -> not billable
 update public.removal_tasks set state = 'still_listed' where case_id = pg_temp.cid(5);
 insert into public.removal_events (case_id, check_index, from_state, to_state, outcome, reason_code) values (pg_temp.cid(5), 1, 'recheck_due', 'still_listed', 'listed', 'page_content');
--- 6: state removed but no event at all                       -> not billable
+-- 6: the state cache says removed but the log has no event   -> not billable: billing reads the log, never removal_tasks.state
 update public.removal_tasks set state = 'removed' where case_id = pg_temp.cid(6);
--- 7: removed at check 1 with two signals, then check 2 could not confirm (unknown, one signal) -> the LATEST check decides: not billable
-update public.removal_tasks set state = 'removed' where case_id = pg_temp.cid(7);
+-- 7: confirmed at check 1 with two signals, then check 2 could not confirm (unknown) -> still billable: a confirmation that happened is not withdrawn by a later check
+update public.removal_tasks set state = 'recheck_due' where case_id = pg_temp.cid(7);
 insert into public.removal_events (case_id, check_index, from_state, to_state, outcome, reason_code) values
   (pg_temp.cid(7), 1, 'recheck_due', 'removed', 'removed', 'page_content+search_result'),
   (pg_temp.cid(7), 2, 'removed', 'recheck_due', 'unknown', 'page_content');
 
 -- ===== 4. only a two-signal removed is billable =====
-select pg_temp.assert(pg_temp.try_as('service_role', 'select public.mpt_removal_billable(null)') = '', 'billable(null) answers');
 select pg_temp.assert(public.mpt_removal_billable(pg_temp.cid(1)), 'two signals, removed: billable');
-select pg_temp.assert(not public.mpt_removal_billable(pg_temp.cid(2)), 'one signal: never billable');
+select pg_temp.assert(not public.mpt_removal_billable(pg_temp.cid(2)), 'one signal (unknown): never billable');
 select pg_temp.assert(not public.mpt_removal_billable(pg_temp.cid(3)), 'unknown verdict: never billable');
 select pg_temp.assert(not public.mpt_removal_billable(pg_temp.cid(4)), 'submitted, unconfirmed: never billable');
 select pg_temp.assert(not public.mpt_removal_billable(pg_temp.cid(5)), 'still listed: never billable');
-select pg_temp.assert(not public.mpt_removal_billable(pg_temp.cid(6)), 'removed with no event on record: never billable');
-select pg_temp.assert(not public.mpt_removal_billable(pg_temp.cid(7)), 'the latest check decides: a later unknown withdraws it');
+select pg_temp.assert(not public.mpt_removal_billable(pg_temp.cid(6)), 'state says removed but no billable event on record: never billable');
+select pg_temp.assert(public.mpt_removal_billable(pg_temp.cid(7)), 'a confirmation that happened is not withdrawn by a later unknown check');
 select pg_temp.assert(not public.mpt_removal_billable('00000000-0000-0000-0000-00000000dead'), 'an unknown case id is not billable');
+select pg_temp.assert(not public.mpt_removal_billable(null), 'billable(null) is false');
 
 -- ===== 5. the amount: first + (n - 1) * additional, capped; unbillable listings add nothing =====
 select pg_temp.assert((public.mpt_removal_charge(array[pg_temp.cid(1)])->>'amount_cents')::int = 25000, 'one confirmed listing: HK$250');
-select pg_temp.assert((public.mpt_removal_charge(array[pg_temp.cid(2), pg_temp.cid(3), pg_temp.cid(4), pg_temp.cid(5), pg_temp.cid(6), pg_temp.cid(7)])->>'amount_cents')::int = 0
-  and (public.mpt_removal_charge(array[pg_temp.cid(2), pg_temp.cid(3), pg_temp.cid(4), pg_temp.cid(5), pg_temp.cid(6), pg_temp.cid(7)])->>'billable')::int = 0, 'six listings, none confirmed by two signals: nothing is charged');
+select pg_temp.assert((public.mpt_removal_charge(array[pg_temp.cid(2), pg_temp.cid(3), pg_temp.cid(4), pg_temp.cid(5), pg_temp.cid(6)])->>'amount_cents')::int = 0
+  and (public.mpt_removal_charge(array[pg_temp.cid(2), pg_temp.cid(3), pg_temp.cid(4), pg_temp.cid(5), pg_temp.cid(6)])->>'billable')::int = 0, 'five listings, none confirmed by two signals: nothing is charged');
 select pg_temp.assert(public.mpt_removal_charge(array[pg_temp.cid(1), pg_temp.cid(2), pg_temp.cid(4)]) =
   '{"plan":"removal","currency":"hkd","listings":3,"billable":1,"not_billable":2,"amount_cents":25000,"capped":false}'::jsonb, 'three listings, one confirmed: HK$250 and the report says why not more');
 select pg_temp.assert((public.mpt_removal_charge(array[pg_temp.cid(1), pg_temp.cid(1)])->>'listings')::int = 1, 'the same listing twice counts once');
 select pg_temp.assert((public.mpt_removal_charge('{}')->>'amount_cents')::int = 0 and (public.mpt_removal_charge(null)->>'amount_cents')::int = 0, 'no listings: nothing to charge');
 
--- two and three confirmed listings (add two more confirmed removals on a second user's fixture rows: reuse 2 and 3 by making them genuinely confirmed)
+-- two and three confirmed listings: make 2 and 3 genuinely confirmed with a two-signal removed event
 update public.removal_tasks set state = 'removed' where case_id in (pg_temp.cid(2), pg_temp.cid(3));
 insert into public.removal_events (case_id, check_index, from_state, to_state, outcome, reason_code) values
-  (pg_temp.cid(2), 2, 'recheck_due', 'removed', 'removed', 'search_result+page_content'),
+  (pg_temp.cid(2), 2, 'recheck_due', 'removed', 'removed', 'page_content+search_result'),
   (pg_temp.cid(3), 2, 'recheck_due', 'removed', 'removed', 'page_content+search_result');
-select pg_temp.assert((public.mpt_removal_charge(array[pg_temp.cid(1), pg_temp.cid(2)])->>'amount_cents')::int = 30000, 'two confirmed: HK$250 + HK$50 = HK$300 (signal order in the event does not matter)');
+select pg_temp.assert((public.mpt_removal_charge(array[pg_temp.cid(1), pg_temp.cid(2)])->>'amount_cents')::int = 30000, 'two confirmed: HK$250 + HK$50 = HK$300');
 select pg_temp.assert((public.mpt_removal_charge(array[pg_temp.cid(1), pg_temp.cid(2), pg_temp.cid(3), pg_temp.cid(4)])->>'amount_cents')::int = 35000, 'three confirmed of four: HK$350, the unconfirmed one adds nothing');
 
 -- the cap: lower it inside this transaction so three confirmed listings exceed it

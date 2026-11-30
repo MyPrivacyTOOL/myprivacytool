@@ -1,11 +1,13 @@
 -- MPC-11660: the billing rule, enforced in the database where an amount is computed, not only in copy. ADDITIVE (two new functions); create or replace, so applying it twice is clean.
--- DRAFT: written for review; applied by manual dispatch only, after 20261129080000_mpc_11660_plans_per_case.sql.
+-- DRAFT: written for review; applied by manual dispatch only, after 20261130160000_mpc_11660_plans_per_case.sql and after 20261129100000_mpc_11667c_removal_spine_reconcile.sql (it reads removal_events.billable).
 --
 -- The rule (sector page section 9): only a two-signal `removed` is billable. `unconfirmed` and `unknown` never charge.
 --
---   public.mpt_removal_billable(case_id)   true only if ALL of: the case is in state 'removed'; its latest re-check event moved it to 'removed' with verdict 'removed';
---                                          and that event names BOTH signals (page_content and search_result). It re-reads the event log on purpose: the worker's
---                                          assertTransition already refuses a one-signal 'removed', and this is the second, independent check at the point of charging.
+--   public.mpt_removal_billable(case_id)   true only if the case still exists AND the log holds an event with removal_events.billable = true: a `removed` event that names BOTH signals
+--                                          (page_content and search_result), the stored column main's MPC-11667c added. It reads the event log and never removal_tasks.state, which is only
+--                                          a cache (MPC-11667c: "Billing must read billable, never removal_tasks.state"). A later unknown or listed check does not withdraw a confirmation
+--                                          that happened; a refund for a listing found still live is a Terms 6.5 matter, not this function's. It does not record that a case was charged:
+--                                          the charge step must charge each case once (there is no ledger yet).
 --   public.mpt_removal_charge(case_ids[])  the ONLY place a per-case amount is computed. `case_ids` are the listings of one buyer's case. It counts the billable ones and prices
 --                                          them from the active per-case row of public.plans: first + (n - 1) * additional, never more than the cap; 0 when none is billable.
 --                                          It raises when no active per-case plan exists. It never falls back to a typed-in price.
@@ -17,22 +19,8 @@
 
 create or replace function public.mpt_removal_billable(p_case_id uuid) returns boolean
 language sql stable security definer set search_path = '' as $$
-  select exists (
-    select 1
-      from public.removal_tasks t
-      join lateral (
-        select e.to_state, e.outcome, e.reason_code
-          from public.removal_events e
-         where e.case_id = t.case_id and e.check_index is not null
-         order by e.check_index desc
-         limit 1
-      ) last on true
-     where t.case_id = p_case_id
-       and t.state = 'removed'
-       and last.to_state = 'removed'
-       and last.outcome = 'removed'
-       and string_to_array(coalesce(last.reason_code, ''), '+') @> array['page_content', 'search_result']
-  );
+  select exists (select 1 from public.removal_tasks t where t.case_id = p_case_id)
+     and exists (select 1 from public.removal_events e where e.case_id = p_case_id and e.billable);
 $$;
 
 create or replace function public.mpt_removal_charge(p_case_ids uuid[]) returns jsonb
@@ -77,5 +65,5 @@ revoke all on function public.mpt_removal_charge(uuid[]) from public, anon, auth
 grant execute on function public.mpt_removal_billable(uuid) to service_role;
 grant execute on function public.mpt_removal_charge(uuid[]) to service_role;
 
-comment on function public.mpt_removal_billable(uuid) is 'MPC-11660. True only for a two-signal removed: state removed, latest re-check removed, both page_content and search_result named. service_role only.';
+comment on function public.mpt_removal_billable(uuid) is 'MPC-11660. True only if the case exists and its log holds a billable event (a two-signal removed, removal_events.billable). Never reads removal_tasks.state. service_role only.';
 comment on function public.mpt_removal_charge(uuid[]) is 'MPC-11660. The only place a per-case amount is computed, from the active per-case row of public.plans. Counts only billable listings. service_role only.';
