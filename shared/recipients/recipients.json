@@ -1815,6 +1815,34 @@
       "since": "2026-11-26",
       "until": null,
       "note": "MPC-11111: opened for the DebugView run, to be reverted straight after. The magic guess needs all four together: this entry enabled true, EMAIL_GUESS_ENABLED on scan-report and social-listeners, the EMAIL_GUESS_KEY secret, and VITE_EMAIL_GUESS_ENABLED."
+    },
+    {
+      "key": "serpapi-discovery",
+      "name": "SerpAPI (finds your listing on a broker site with a web search)",
+      "hosts": [
+        "serpapi.com"
+      ],
+      "host_kind": "fixed",
+      "surface": "worker",
+      "data_items": [
+        "name",
+        "city"
+      ],
+      "purpose": "Only after you have signed a removal authorisation that covers finding your listing. We send one search per broker site, made of your full name and your city, for example: site:<broker> \"<name>\" \"<city>\". SerpAPI runs the search on Google and sends back the result links. We then open each linked page ourselves to check it is you, and discard it if it is not. Nothing else about you is sent.",
+      "party": "third",
+      "retention": {
+        "days": 31,
+        "text": "SerpAPI keeps search data for 31 days, then deletes it (its Legal Documents, section 10). Its no-storage mode is Enterprise-only and is not used."
+      },
+      "consent_basis": "user_action",
+      "phase": "post_click",
+      "enabled": false,
+      "flag": "SERPAPI_DISCOVERY_ENABLED",
+      "country_overrides": {},
+      "dpa_listed": false,
+      "since": "2026-11-30",
+      "until": null,
+      "note": "MPC-11670: approved by Chris 2026-11-30, switched OFF. Needs all of: enabled true here, SERPAPI_DISCOVERY_ENABLED=true on the worker, the SERPAPI_API_KEY secret (Free plan only, 250 searches a month, the code stops at 200), and a removal authorisation covering discovery for the case. A lawyer should read SerpAPI's terms (retention, Google scraping, result storage) before this is switched on for anyone who has not agreed."
     }
   ]
 }

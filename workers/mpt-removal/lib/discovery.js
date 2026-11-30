@@ -23,7 +23,7 @@ import { looksLikeWall } from './signals.js';
 export const DISCOVERY_METHODS = Object.freeze(['search_api', 'pasted', 'licensed']);
 export const DISCOVERY_STATES = Object.freeze(['listed', 'not_listed', 'not_checked']);
 // Stable codes only, never free text, so a name or city can not end up in a log line or last_error.
-export const NOT_CHECKED_REASONS = Object.freeze(['input_missing', 'search_failed', 'candidate_blocked', 'candidate_unreachable']);
+export const NOT_CHECKED_REASONS = Object.freeze(['input_missing', 'search_failed', 'quota_exhausted', 'candidate_blocked', 'candidate_unreachable']);
 export const DISCARD_REASONS = Object.freeze(['off_domain', 'not_https', 'duplicate', 'over_candidate_cap', 'not_found', 'name_not_confirmed', 'city_not_confirmed']);
 
 export const MAX_CANDIDATES_PER_BROKER = 5;
@@ -118,7 +118,11 @@ export async function discoverBroker({ broker, person, search, fetchPage, maxCan
 
   let found;
   try { found = await search(query); } catch { found = null; }
-  if (!found || found.ok !== true || !Array.isArray(found.results)) { out.not_checked_reason = 'search_failed'; return out; }
+  if (!found || found.ok !== true || !Array.isArray(found.results)) {
+    // A search port may say WHY it did not search: the free-plan budget is used up (never "not listed", never a reason to upgrade).
+    out.not_checked_reason = found && found.reason === 'quota_exhausted' ? 'quota_exhausted' : 'search_failed';
+    return out;
+  }
 
   const { keep, discarded } = selectCandidates(found.results, broker.domain, maxCandidates);
   out.discarded.push(...discarded);

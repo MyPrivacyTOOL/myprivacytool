@@ -11,12 +11,13 @@ const OK = { search_metadata: { status: 'Success' }, organic_results: [
   { position: 2, title: 'no link' },
 ] };
 
-test('url: engine, q, num, api_key; the query is encoded', () => {
+test('url: engine, q, api_key and nothing else; the query is encoded', () => {
   const u = new URL(buildSerpapiUrl(EP, 'site:spokeo.com "Jane Testperson" "Springfield"', 'KEY'));
   assert.equal(u.origin + u.pathname, EP);
   assert.equal(u.searchParams.get('engine'), 'google');
   assert.equal(u.searchParams.get('q'), 'site:spokeo.com "Jane Testperson" "Springfield"');
   assert.equal(u.searchParams.get('api_key'), 'KEY');
+  assert.deepEqual([...u.searchParams.keys()].sort(), ['api_key', 'engine', 'q'], 'no undocumented parameters');
 });
 
 test('parse: organic results become { url, title, snippet }; an entry with no link is dropped', () => {
@@ -47,8 +48,12 @@ test('end to end with discovery: the adapter feeds discoverBroker; a failed sear
   let r = await discoverBroker({ broker: { id: 'spokeo', domain: 'spokeo.com' }, person: PERSON, search: good, fetchPage: async () => page });
   assert.equal(r.state, 'listed');
   assert.equal(r.listings[0].url, url);
-  const bad = makeSerpapiSearch({ endpoint: EP, apiKey: 'K', httpGetJson: async () => ({ error: 'Your account has run out of searches.' }) });
+  const bad = makeSerpapiSearch({ endpoint: EP, apiKey: 'K', httpGetJson: async () => ({ error: 'Invalid API key.' }) });
   r = await discoverBroker({ broker: { id: 'spokeo', domain: 'spokeo.com' }, person: PERSON, search: bad, fetchPage: async () => page });
   assert.equal(r.state, 'not_checked');
   assert.equal(r.not_checked_reason, 'search_failed');
+  const spent = makeSerpapiSearch({ endpoint: EP, apiKey: 'K', httpGetJson: async () => ({ error: 'Your account has run out of searches.' }) });
+  r = await discoverBroker({ broker: { id: 'spokeo', domain: 'spokeo.com' }, person: PERSON, search: spent, fetchPage: async () => page });
+  assert.equal(r.state, 'not_checked');
+  assert.equal(r.not_checked_reason, 'quota_exhausted', 'out of free searches: reported, never "not listed", never an upgrade');
 });
