@@ -12,3 +12,11 @@ Recipe engine for automated broker removal. **Not deployed, no bindings live, F4
 - `test/`: `node --test`; fixtures in `test/fixtures/` (see its README: synthetic, not recordings).
 
 Rules: no CAPTCHA solving, no login automation, no ID upload, no proxy rotation. A wall means `needsHuman` with a reason code and stop.
+
+## The daily re-check (MPC-11671)
+`index.js` has a `scheduled` handler (cron `17 3 * * *` in `wrangler.toml`). It calls `lib/scheduled.js`, which starts a run only when ALL of these hold, and otherwise does nothing and returns why:
+1. `REMOVAL_ENABLED` is the exact string `"true"` (`"false"` in this repo, so production is off).
+2. `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` are set (secrets, set at deploy, never in the repo).
+3. A page fetcher was passed. **None exists yet** (the browser layer is MPC-11665 / MPC-11666), so today every run returns `{ ran: false, reason: "no_page_fetcher" }` and touches nothing. This is deliberate: without a fetcher every check would be recorded as `unknown`, and three in a row send a real case to `human_required`.
+
+`lib/db.js` holds the ports over PostgREST, through the recipient wrapper (key `supabase`): `listDue` (open cases in a checkable state whose time has come), `recordEvent` and `storeEvidence` (insert-or-ignore on the tables' unique keys, so a repeated or resumed run writes once), `updateCase`, and recipe health derived from the event log. Not built: the receipt route (it needs a per-receipt token and somewhere to keep it), and the SerpAPI search wiring (free tier only, privacy-owner approval first; see `lib/searchSerpapi.js`).
