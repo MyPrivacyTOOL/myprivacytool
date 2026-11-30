@@ -38,7 +38,7 @@ const Report = () => {
       <Seo {...pageMeta["/report"]} path="/report" />
       <section className="max-w-3xl mx-auto px-6 pt-20 pb-10 text-center">
         <h1 className="text-4xl md:text-6xl font-bold leading-tight mb-6 tracking-tight">
-          See what is exposed. <span className="text-brand">Then take it back.</span>
+          See what is exposed. <span className="text-brand">Then choose what to do.</span>
         </h1>
         <p className="text-muted-foreground text-lg md:text-xl mb-4 max-w-2xl mx-auto leading-relaxed" data-testid="report-lead">
           The free scan shows what your browser and email address give away. The full exposure report adds the rest. It is included from Basic, {price("basic")} a month.
