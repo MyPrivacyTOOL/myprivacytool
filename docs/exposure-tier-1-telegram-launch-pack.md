@@ -17,6 +17,7 @@ Done (mechanical, asserted in `workers/social-listeners/exposure-report.vitest.t
 **Not done:**
 - The swarm run on this copy. No swarm was run in this session.
 - The **real-people check**. It needs real people and is Chris's. Nothing here claims it happened.
+- Status 2026-11-30: the owner approved the flag flip and the web wording in the session chat. The real-people check is still not recorded as done, so the flip goes ahead without it, on the owner's approval. It reaches allow-listed test accounts only.
 
 ## 2. What users will see (rendered by the real code)
 
@@ -88,7 +89,7 @@ About "Not returned" above: This field did not come back in this scan. That can 
 
 ## 3. Flip runbook (Chris only: production switch, held)
 
-Preconditions: the real-people check is recorded; the wording in section 5 is approved (or replaced); the decisions in section 6 are made.
+Preconditions: the real-people check is recorded (waived by the owner on 2026-11-30, see section 1); the wording in section 5 is approved (or replaced); the decisions in section 6 are made.
 
 The change is one line in `workers/social-listeners/wrangler.toml`, in `[vars]`, after `TELEGRAM_FIX_WIZARD = "on"`:
 
