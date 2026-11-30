@@ -60,3 +60,11 @@ The owner said yes to the 10 low-confidence rows of `channel-key-proposal.csv`: 
 - Overlap recount: 5 Overlap Channels values rewritten (zalo joined `status_message`, 4 to 5 channels). Second run prints rows to write: 0. Breadth divergence 0.
 - Catalogue regenerated from a fresh registry pull. Published count 650; arrival mix A 251, B 266, C 82, D 51. A re-run changes nothing.
 - 15 lines added to `write-log.jsonl` (round 6).
+
+## Round 7 (2026-11-30, MPC-11725): the three web Channel Keys
+The owner asked for the three rows that sat under `web` with another channel's source to be fixed. Decided per row from the Data Sources label, the field name and the Wipe Protocol text, which all name the channel: 289 Network Type to `phone`, 328 Profile Website to `x`, 346 Website to `whatsapp`. The Channel group was moved with each key (SMS / Phone Call, Social Media (IG/FB/X/TikTok), WhatsApp), as with the nine moves in round 1. Read back: 3 of 3 at target, only Channel Key and Channel changed.
+
+- Overlap recount: 6 Overlap Channels values rewritten (`profile_links` 3 to 4 on rows 606, 346, 328 and 250; `connection_type` none to 2 on rows 8 and 289). Second run prints rows to write: 0. Breadth divergence 0.
+- The pairs web / connection_type (8, 289) and web / profile_links (328, 346) are no longer same-channel pairs. As rules section 12 says, the keys behind these counts came from title matching and are unverified, so the new breadth figures are not evidence.
+- Catalogue regenerated from a fresh registry pull. Published count 650; arrival mix A 251, B 266, C 82, D 51, unchanged. A re-run changes nothing.
+- 12 lines added to `write-log.jsonl` (round 7).
