@@ -1,6 +1,6 @@
 # mpt-removal (MPC-11668, F4)
 
-Recipe engine for automated broker removal. **Not deployed, no bindings live, F4 stays `planned`.**
+Recipe engine for automated broker removal. **Not deployed, F4 stays `planned`.** MPC-11666 declares the `EVIDENCE` (R2 `mpt-removal-evidence`) and `REMOVAL_QUEUE` (`removal-jobs`) bindings and the smoke-test handlers; they bind to nothing until the resources exist and Chris deploys.
 
 - `lib/recipe.js`: the recipe contract (`validateRecipe`, `runVerify`, `evaluateRemoval`).
 - `lib/state.js`: the case state machine (`assertTransition`).
@@ -12,3 +12,9 @@ Recipe engine for automated broker removal. **Not deployed, no bindings live, F4
 - `test/`: `node --test`; fixtures in `test/fixtures/` (see its README: synthetic, not recordings).
 
 Rules: no CAPTCHA solving, no login automation, no ID upload, no proxy rotation. A wall means `needsHuman` with a reason code and stop.
+
+## MPC-11666: infrastructure smoke test
+
+- `lib/smoke.js`: `queue()` and `email()` handlers that only prove the plumbing. Gated by `SMOKE_ENABLED` (exact `"true"`; wrangler.toml sets `"false"`, so the mailbox rejects everything and the queue retries everything). An email is never stored: only the test nonce, size and sha256.
+- `scripts/removal-smoke/run.mjs`: the one run. Without `--run` it only prints the plan and lists missing environment variables. With `--run` it renders one page through Browser Run (records `X-Browser-Ms-Used`), writes and reads one R2 object, pushes and consumes one queue message, and round-trips one email through the alias, then writes `removal-smoke-result.json` (do not commit it).
+- Chris's steps, in order: create the R2 bucket, queue and Email Routing rule (route to Worker `mpt-removal`); deploy `mpt-removal` with `SMOKE_ENABLED = "true"`; export `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN`, `SMOKE_ALIAS_ADDRESS`, `SMOKE_EMAIL_FROM`, `RESEND_API_KEY` in his shell; run `node scripts/removal-smoke/run.mjs --run`; set `SMOKE_ENABLED` back to `"false"` and redeploy.
