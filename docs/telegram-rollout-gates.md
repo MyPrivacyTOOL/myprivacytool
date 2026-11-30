@@ -17,6 +17,16 @@ Real users stay OFF. `TELEGRAM_SCAN_SCOPE` is not set in `wrangler.toml`. Source
 | 5 | `PROBE_MODE` is not `all` at launch (probe logs are not covered by STOP) | OPEN: check the live value, which is a secret, so the owner confirms |
 | 6 | Language plan for non-English users | OPEN: copy is English only |
 
+## Owner approval, 2026-11-30 (Chris, in the MPC-11622 session chat)
+The owner approved "the six Telegram gates" as decisions. This records the approval; it does not change the status column above, which is evidence-based:
+- Gate 1 (legal review): approved, but the review itself is still not recorded as done.
+- Gate 2 (deletion test on a real account): approved, but the test itself is still not recorded as done.
+- Gate 3: unchanged (plain ids for the first real users; HMAC before a wider launch).
+- Gate 4 (paid-plan copy): approved; guide review was already recorded.
+- Gate 5: repo evidence now exists. `workers/social-listeners/wrangler.toml` sets `PROBE_MODE = "off"` as a plain var, and `probe-erase.vitest.ts` fails if that line changes, so a deploy cannot leave it on `all`.
+- Gate 6 (language plan): approved; the copy is still English only.
+**Not done by this approval: `TELEGRAM_SCAN_SCOPE` is still not set.** Switching real users on is a separate production switch and needs its own explicit owner word. The exposure flag (`TELEGRAM_EXPOSURE_DISPLAY`) is independent of it and only reaches allow-listed test accounts while the scope is unset.
+
 DEEP (MPC-7892) and the dashboard link (MPC-7893) stay allow-list only whatever the scope switch says.
 
 ## Switching on (only when gates 1, 2 (test), 4, 5 and 6 are recorded)

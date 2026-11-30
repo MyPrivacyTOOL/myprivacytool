@@ -1,6 +1,6 @@
 # Exposure score: copy draft for owner approval (MPC-11569)
 
-**DRAFT. Nothing here is shipped, wired or shown to anyone.** It is wording the owner must approve before any page, report or email changes. Rules: Notion "MPT > Exposure scoring — the rules for every channel" (2026-11-27), sections 4 and 11.
+**Owner approved the wording in sections 1 to 3 on 2026-11-30 (Chris, in the MPC-11622 session chat). It is still NOT shipped, wired or shown to anyone: no page, report or email uses it, and whether the web headline switches to this method at all is still open (section 4).** Original status: **DRAFT.** It is wording the owner must approve before any page, report or email changes. Rules: Notion "MPT > Exposure scoring — the rules for every channel" (2026-11-27), sections 4 and 11.
 
 ## 1. The one sentence that ships with the change (rule 11)
 
