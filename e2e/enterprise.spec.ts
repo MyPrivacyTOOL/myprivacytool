@@ -5,7 +5,7 @@ test.describe("/enterprise", () => {
   test("renders, submits to HubSpot with the enterprise-demo source tag and shows confirmation", async ({ page, net }, testInfo) => {
     const errors = consoleErrors(page);
     await page.goto("/enterprise");
-    await expect(page.getByRole("heading", { level: 1 })).toContainText("Employee data exposure");
+    await expect(page.getByRole("heading", { level: 1 })).toContainText("Where your employees");
     await page.screenshot({ path: `e2e-screenshots/enterprise-${testInfo.project.name}.png`, fullPage: true });
 
     await page.getByPlaceholder("Work email").fill("ciso@example.com");

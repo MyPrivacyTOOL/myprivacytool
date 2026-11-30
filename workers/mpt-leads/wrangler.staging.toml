@@ -1,0 +1,17 @@
+# mpt-staging: the NON-PRODUCTION copy of the leads Worker (CK-11624), built from THIS source so staging runs the same code as the live Worker.
+# Deployed only by .github/workflows/deploy-mpt-staging.yml (manual). Standalone on purpose, not an [env.*] block of wrangler.toml:
+# it declares NO routes, NO custom domain and NO cron trigger, so nothing here can touch the live mpt-leads Worker, the
+# production hostname api.myprivacytool.io or the */5 sweep. The workflow refuses to deploy if any of those appear in this file.
+# Secrets are NOT declared here. SUPABASE_SERVICE_ROLE_KEY (the mpt-nonprod service_role key) was added to this Worker by hand in
+# Cloudflare and `wrangler deploy` leaves secrets alone. It has NO Notion, Slack, HubSpot, Resend or Turnstile secrets, by design.
+name = "mpt-staging"
+main = "worker.js"
+workers_dev = true
+compatibility_date = "2024-09-23"
+
+[vars]
+ENVIRONMENT = "staging"
+# Supabase project mpt-nonprod (free tier). Production is xmdmkumwxpgahmlweuug and must never appear in this file.
+SUPABASE_URL = "https://bmacysowioulujhqtvxy.supabase.co"
+CONFIRMATION_OWNER = "scan-report"
+TURNSTILE_ENFORCE = "false"

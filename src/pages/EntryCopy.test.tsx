@@ -21,7 +21,7 @@ describe("entry page copy (MPC-9804)", () => {
     const intro = screen.getByLabelText("Introduction");
     const first = intro.querySelector("p");
     expect(first).toBe(screen.getByTestId("product-sentence"));
-    expect(flat(first?.textContent)).toBe("MyPrivacyTOOL shows you what any website can learn about you from your browser and device, and what you can do about it.");
+    expect(flat(first?.textContent)).toBe("MyPrivacyTOOL shows you what the internet can find out about you, and guides you through opting out of what you don't want shared.");
     expect(flat(first?.textContent)).not.toMatch(/hexagon|click|tap/i);
   });
 

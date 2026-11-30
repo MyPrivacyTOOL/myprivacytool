@@ -360,6 +360,20 @@ describe("Scan again and sharing", () => {
     expect(t.calls.filter((c) => !c.url.includes("api.telegram.org") && !c.url.includes("x.supabase.co"))).toHaveLength(0);
     expect(text).not.toMatch(/guarantee|automatic(ally)? remov|broker/i);
   });
+  it("MPC-11622: with TELEGRAM_EXPOSURE_DISPLAY on, the re-scan says how many settings it saw change (evidence only); off, it says nothing about it", async () => {
+    const on = setup({ TELEGRAM_EXPOSURE_DISPLAY: "on" });
+    await on.post(cb(`fw|${B8}|r`, 93));
+    expect(on.shown()).toContain("Changes this re-scan saw: 1 of 4 settings changed."); // the bio stopped coming back; birthday, photo and its fingerprint still do
+    expect(on.shown()).not.toMatch(/\b(protected|safe|fixed|clear)\b/i);
+    const off = setup();
+    await off.post(cb(`fw|${B8}|r`, 94));
+    expect(off.shown()).not.toMatch(/Changes this re-scan saw/);
+  });
+  it("MPC-11622: a self-confirmed 'I fixed it' never counts as a change", async () => {
+    const t = setup({ TELEGRAM_EXPOSURE_DISPLAY: "on" }, { items: [{ issue_id: "bi", self_confirmed_at: "2026-10-26T15:00:00Z" }], chat: BASE_CHAT });
+    await t.post(cb(`fw|${B8}|r`, 95));
+    expect(t.shown()).toContain("Changes this re-scan saw: 0 of 4 settings changed."); // nothing actually stopped coming back
+  });
   it("share is an optional URL button with generic content only", async () => {
     const t = setup();
     await t.post(cb(`fw|${B8}|r`, 91));

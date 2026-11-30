@@ -227,7 +227,7 @@ export default function AIAccessCheck() {
             </div>
           </form>
         </div>
-        <p className="text-muted-foreground text-xs text-center mt-8">MyPrivacyTOOL · See it. Control it. Protect it.</p>
+        <p className="text-muted-foreground text-xs text-center mt-8">MyPrivacyTOOL · See what the internet knows about you.</p>
       </section>
     </div>
   );
