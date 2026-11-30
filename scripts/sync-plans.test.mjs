@@ -68,7 +68,7 @@ test("validatePlans refuses a malformed per-case row", () => {
 
 // MPC-11660: the committed snapshot is hand-aligned to the migration seed until the migration is applied and the sync reproduces it. This fails if the two drift.
 test("the snapshot's per-case row equals the seed in the plans per-case migration", () => {
-  const sql = readFileSync(new URL("../supabase/migrations/20261130160000_mpc_11660_plans_per_case.sql", import.meta.url), "utf8");
+  const sql = readFileSync(new URL("../supabase/migrations/20261201010000_mpc_11660_plans_per_case.sql", import.meta.url), "utf8");
   const m = sql.match(/\('removal', '([^']+)', 0, '(hkd)', '([^']+)', '([^']+)', (\d+), 'case', (\d+), (\d+), (\d+)\)/);
   assert.ok(m, "the removal seed row was not found in the migration");
   const snap = JSON.parse(readFileSync(SNAPSHOT, "utf8")).find((p) => p.slug === "removal");

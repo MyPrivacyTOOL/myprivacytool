@@ -1,4 +1,4 @@
--- MPC-11660: assertions for 20261130160000_mpc_11660_plans_per_case.sql and 20261130160100_mpc_11660_removal_charge_gate.sql. Throwaway database only. SYNTHETIC identities only (example.test).
+-- MPC-11660: assertions for 20261201010000_mpc_11660_plans_per_case.sql and 20261201010100_mpc_11660_removal_charge_gate.sql. Throwaway database only. SYNTHETIC identities only (example.test).
 -- supabase/tests/run.sh has already applied both migrations once (post-baseline loop). Every check RAISES on failure; the file rolls back.
 \set ON_ERROR_STOP on
 begin;
@@ -13,8 +13,8 @@ create or replace function pg_temp.try_as(role_name text, stmt text) returns tex
 
 -- ===== 1. applying both again is clean =====
 create temp table plans_before as select to_jsonb(p) as r from public.plans p;
-\i supabase/migrations/20261130160000_mpc_11660_plans_per_case.sql
-\i supabase/migrations/20261130160100_mpc_11660_removal_charge_gate.sql
+\i supabase/migrations/20261201010000_mpc_11660_plans_per_case.sql
+\i supabase/migrations/20261201010100_mpc_11660_removal_charge_gate.sql
 select pg_temp.assert((select count(*) from public.plans) = (select count(*) from plans_before)
   and not exists (select 1 from public.plans p where to_jsonb(p) not in (select r from plans_before)), 'applying twice changes no plans row');
 

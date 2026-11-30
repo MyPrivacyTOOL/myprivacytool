@@ -116,10 +116,12 @@ the number was read from GA4 that day.
 
 ## 8. Known open items
 
-- **Hub GitHub access (unverified).** The hub's GitHub tool uses `GITHUB_TOKEN_MYPRIVACYTOOL`, falling back to the
-  shared token (`githubTools.js`). The repo is `MyPrivacyTOOL/myprivacytool`, which the hub already has registered. A
-  404 on that repo's root therefore points at the token not seeing the repo. This has not been probed. Only Chris can
-  issue or change a token; the first step is a read-only probe through the relay that prints the HTTP status only.
+- **Hub GitHub access (checked 2026-12-01 00:39 HKT).** The hub's own `github_list_files` tool read
+  `MyPrivacyTOOL/myprivacytool` successfully: 48 entries at the repo root and 18 in `src/data`. So its token can see the
+  repo and the repo name in `githubTools.js` is right. The earlier 404s were not a name problem. The cause was not found:
+  the likeliest are the nonexistent `content/blog` path and a token or call fixed since, but this is untested. If a 404
+  comes back, record the exact call (repo, path, branch) before asking anyone. Merging is a separate grant:
+  `github_merge_pr` needs the hub's own `GITHUB_TOKEN_MYPRIVACYTOOL` (not checked here).
 - **Vault copy.** The old vault file still describes the wrong blog path and an X thread. It has to be replaced from
   this document on the droplet, through the relay.
 - **Scan-report endpoint.** The hub probed `mpt-scan-report.sijahtra.workers.dev`. The repo's address is
