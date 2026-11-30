@@ -129,7 +129,7 @@ export default function Blog() {
         {/* Scan CTA */}
         <div className="mt-16 bg-secondary rounded-lg p-8 border border-border text-center">
           <h2 className="text-2xl font-bold text-foreground mb-2">Ready to reclaim your privacy?</h2>
-          <p className="mb-4 text-muted-foreground">See where your data is exposed, then take it back.</p>
+          <p className="mb-4 text-muted-foreground">See where your data is exposed, then use our guides to opt out.</p>
           <Button asChild size="lg">
             <Link to={blogCtaHref("blog-index")} onClick={() => trackBlogCtaClick("blog-index", "blog_index", "/scan")}>Check My Exposure →</Link>
           </Button>

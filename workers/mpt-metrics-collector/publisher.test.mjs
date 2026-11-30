@@ -94,17 +94,23 @@ check(threw, 'duplicate rows already present => refuse rather than guess');
 
 // publishAll: yesterday's daily, plus last week's row on Mondays
 reset(); let out = await publishAll(env, now);
-check(out.length === 2 && out[0].day === '2026-10-11' && out[1].weekOf === '2026-10-05', 'Monday => daily for yesterday + weekly for the week just ended');
+const days = (list) => list.filter((x) => x.kind === 'daily').map((x) => x.day).join(',');
+check(out.length === 3 && days(out) === '2026-10-11,2026-10-09' && out[2].weekOf === '2026-10-05', 'Monday => daily for yesterday and the settled day + weekly for the week just ended');
+check(pages.filter((p) => p.ds === DAILY).map((p) => p.props.Date.date.start).sort().join(',') === '2026-10-09,2026-10-11', 'two daily rows, one per day');
+await publishAll(env, now);
+check(pages.filter((p) => p.ds === DAILY).length === 2, 'a second run updates the same rows, no duplicates');
+reset(); out = await publishAll(env, now, { day: '2026-10-08', parts: ['daily'] });
+check(out.length === 1 && days(out) === '2026-10-08', 'an explicit day publishes only that day');
 reset(); out = await publishAll(env, new Date('2026-10-13T00:20:00Z'));
-check(out.length === 1 && out[0].kind === 'daily', 'other days => daily only');
+check(out.length === 2 && days(out) === '2026-10-12,2026-10-10', 'other days => the two daily rows only');
 // Hong Kong calendar: 15:59 UTC Sunday is still Sunday in HK (daily only, for Saturday); 16:00 UTC is Monday 00:00 HKT
 reset(); out = await publishAll(env, new Date('2026-10-11T15:59:00Z'));
-check(out.length === 1 && out[0].day === '2026-10-10', 'Sunday 23:59 HKT => daily for Saturday only');
+check(out.length === 2 && days(out) === '2026-10-10,2026-10-08', 'Sunday 23:59 HKT => Saturday and the settled day, no weekly');
 reset(); out = await publishAll(env, new Date('2026-10-11T16:15:00Z'));
-check(out.length === 2 && out[0].day === '2026-10-11' && out[1].weekOf === '2026-10-05', '00:15 HKT Monday (16:15 UTC Sunday) => daily + weekly');
+check(out.length === 3 && days(out) === '2026-10-11,2026-10-09' && out[2].weekOf === '2026-10-05', '00:15 HKT Monday (16:15 UTC Sunday) => daily + weekly');
 reset(); const realFetch = globalThis.fetch; globalThis.fetch = async (u, o) => (String(u).includes('api.notion.com') ? { ok: false, status: 500, headers: new Headers() } : realFetch(u, o));
 out = await publishAll(env, now); globalThis.fetch = realFetch;
-check(out.length === 2 && out.every((x) => x.action === 'error') && !JSON.stringify(out).includes('ntn_secret'), 'Notion failure is reported per row, not thrown');
+check(out.length === 3 && out.every((x) => x.action === 'error') && !JSON.stringify(out).includes('ntn_secret'), 'Notion failure is reported per row, not thrown');
 
 // HTTP surface and scheduled hook
 reset();

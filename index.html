@@ -9,7 +9,7 @@
     <meta name="format-detection" content="telephone=no" />
     <!-- Primary Meta Tags -->
     <title>MyPrivacyTOOL.IO - See Your Digital Shadow Without Asking</title>
-        <meta name="description" data-react-helmet="true" content="See where your data is. Understand the risk. Take control. MyPrivacyTOOL makes digital privacy exposure visible and actionable for anyone." />
+        <meta name="description" data-react-helmet="true" content="See where your data is and understand the risk. MyPrivacyTOOL shows what your browser, device and email reveal about you, with guides to opt out." />
     <meta name="keywords" content="privacy tool, data broker, digital footprint, OSINT, personal data, privacy scan, data removal, data exposure" />
     <meta name="robots" data-react-helmet="true" content="index, follow" />
     <meta name="language" content="English" />
@@ -21,19 +21,19 @@
     <!-- Open Graph / Facebook -->
     <meta property="og:type" data-react-helmet="true" content="website" />
     <meta property="og:url" data-react-helmet="true" content="https://www.myprivacytool.io" />
-    <meta property="og:title" data-react-helmet="true" content="MyPrivacyTOOL | See it. Control it. Protect it." />
-    <meta property="og:description" data-react-helmet="true" content="Your data is everywhere. See where. Take it back." />
+    <meta property="og:title" data-react-helmet="true" content="MyPrivacyTOOL | See what the internet knows about you." />
+    <meta property="og:description" data-react-helmet="true" content="Your data is everywhere. See where." />
     <meta property="og:image" data-react-helmet="true" content="https://www.myprivacytool.io/og-image.jpg" />
     <meta property="og:image:width" data-react-helmet="true" content="1200" />
     <meta property="og:image:height" data-react-helmet="true" content="630" />
-    <meta property="og:image:alt" content="MyPrivacyTOOL: see where your data is, understand the risk, take control" />
+    <meta property="og:image:alt" content="MyPrivacyTOOL: see where your data is and understand the risk" />
     <meta property="og:site_name" data-react-helmet="true" content="MyPrivacyTOOL" />
     <meta property="og:locale" content="en_US" />
 
     <!-- Twitter -->
     <meta name="twitter:card" data-react-helmet="true" content="summary_large_image" />
-    <meta name="twitter:title" data-react-helmet="true" content="MyPrivacyTOOL | See it. Control it. Protect it." />
-    <meta name="twitter:description" data-react-helmet="true" content="Your data is everywhere. See where. Take it back." />
+    <meta name="twitter:title" data-react-helmet="true" content="MyPrivacyTOOL | See what the internet knows about you." />
+    <meta name="twitter:description" data-react-helmet="true" content="Your data is everywhere. See where." />
     <meta name="twitter:image" data-react-helmet="true" content="https://www.myprivacytool.io/og-image.jpg" />
     <meta name="twitter:site" content="@myprivacytool" />
     <meta name="twitter:creator" content="@myprivacytool" />
@@ -104,7 +104,8 @@
           loaded = true;
           r.script('ga4', 'https://www.googletagmanager.com/gtag/js?id=' + GA_ID).catch(function () {});
           gtag('js', new Date());
-          gtag('config', GA_ID);
+          // Issue #248: Google signals stays off from the site itself, even if the GA4 Admin switch is turned on (the Privacy and Cookie policies do not mention it).
+          gtag('config', GA_ID, { allow_google_signals: false });
         }
         window.addEventListener('mpt:consent', sync);
         window.addEventListener('mpt:scan-consent', sync);

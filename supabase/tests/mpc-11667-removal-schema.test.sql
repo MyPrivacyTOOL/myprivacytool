@@ -21,6 +21,9 @@ create temp table shape_before as
          (select string_agg(tgname, ',' order by tgname) from pg_trigger where tgrelid::regclass::text like 'public.removal\_%' and not tgisinternal) as trg;
 \i supabase/migrations/20261129040000_mpc_11667_removal_engine_schema.sql
 \i supabase/migrations/20261129040000_mpc_11667_removal_engine_schema.sql
+-- re-applying 040000 puts ITS mpt_scan_is_kept (open = state not removed / still_listed) back; the chain's last word is 20261129100000 (decision 7, is_open), so apply it again
+-- and let every later purge assertion in this file run against the function that is actually the end of the chain.
+\i supabase/migrations/20261129100000_mpc_11667c_removal_spine_reconcile.sql
 select pg_temp.assert((select b.cols is not distinct from
     (select string_agg(table_name || '.' || column_name || ':' || data_type || ':' || is_nullable || ':' || coalesce(column_default, ''), ',' order by table_name, column_name)
        from information_schema.columns where table_schema = 'public' and table_name in ('removal_tasks','removal_evidence','removal_events','removal_authorisations'))
@@ -115,7 +118,7 @@ update public.removal_evidence set kind = 'screenshot';
 select pg_temp.assert((select updated_at > created_at from public.removal_evidence limit 1), 'updated_at moves on update');
 
 -- ===== 7. removal_events is append only =====
-select pg_temp.assert(pg_temp.try_as('service_role', $q$insert into public.removal_events (case_id, from_state, to_state, recipe_version, duration_ms, outcome, reason_code) values (gen_random_uuid(), null, 'queued', 1, 12, 'ok', 'created')$q$) = '', 'service_role appends an event');
+select pg_temp.assert(pg_temp.try_as('service_role', $q$insert into public.removal_events (case_id, from_state, to_state, recipe_version, duration_ms, outcome, reason_code) values (gen_random_uuid(), null, 'queued', 1, 12, 'unknown', 'created')$q$) = '', 'service_role appends an event');
 select pg_temp.assert(pg_temp.try_as('service_role', $q$insert into public.removal_events (case_id, from_state, to_state) values (gen_random_uuid(), 'queued', 'discovering')$q$) = '', 'a second event');
 select pg_temp.assert(pg_temp.try_as('service_role', $q$insert into public.removal_events (case_id, to_state) values (gen_random_uuid(), 'gone')$q$) = '23514', 'an unknown to_state is refused');
 select pg_temp.assert(pg_temp.try_as('service_role', $q$insert into public.removal_events (case_id, from_state, to_state) values (gen_random_uuid(), 'gone', 'queued')$q$) = '23514', 'an unknown from_state is refused');
@@ -132,7 +135,8 @@ select pg_temp.assert(not exists (select 1 from information_schema.columns where
 
 -- ===== 8. an open case survives the purge; a closed one does not block it =====
 -- scan A1 has an open case (c1, state human_required above), A2 a closed one (c2 -> removed), A3 none.
-update public.removal_tasks set state = 'removed' where id = '11667000-0000-0000-0000-0000000000c2';
+-- decision 7 (MPC-11667c): closure is is_open = false with a reason, not a state name. c2 is closed as cancelled.
+update public.removal_tasks set state = 'removed', is_open = false, closed_at = now(), closed_reason = 'cancelled' where id = '11667000-0000-0000-0000-0000000000c2';
 select pg_temp.assert((select public.mpt_scan_is_kept(s) from public.scans s where s.id = '11667000-0000-0000-0000-0000000000a1'), 'open case: the scan counts as kept');
 select pg_temp.assert(not (select public.mpt_scan_is_kept(s) from public.scans s where s.id = '11667000-0000-0000-0000-0000000000a2'), 'closed case: the scan is not kept');
 select pg_temp.assert(not (select public.mpt_scan_is_kept(s) from public.scans s where s.id = '11667000-0000-0000-0000-0000000000a3'), 'no case: the scan is not kept');
@@ -148,24 +152,24 @@ begin
   perform pg_temp.assert(not exists (select 1 from public.removal_tasks where id = '11667000-0000-0000-0000-0000000000c2'), 'the closed case went with its scan');
   perform pg_temp.assert((r->>'scans')::int = 2, 'exactly two scans were purged: ' || r::text);
 end $$;
--- every non-closed state holds the scan; both closed states release it
+-- decision 7 (MPC-11667c): every state holds the scan while the case is open (a removed case is still ours: it is re-checked); closing it releases the scan
 do $$
-declare st text; got boolean;
+declare st text;
 begin
-  foreach st in array array['queued','discovering','found','submitting','awaiting_email','submitted','recheck_due','blocked','human_required'] loop
+  foreach st in array array['queued','discovering','found','submitting','awaiting_email','submitted','recheck_due','removed','still_listed','blocked','human_required'] loop
     update public.removal_tasks set state = st where id = '11667000-0000-0000-0000-0000000000c1';
-    perform pg_temp.assert((select public.mpt_scan_is_kept(s) from public.scans s where s.id = '11667000-0000-0000-0000-0000000000a1'), st || ' is open: the scan is held');
+    perform pg_temp.assert((select public.mpt_scan_is_kept(s) from public.scans s where s.id = '11667000-0000-0000-0000-0000000000a1'), st || ' with is_open: the scan is held');
   end loop;
-  foreach st in array array['removed','still_listed'] loop
-    update public.removal_tasks set state = st where id = '11667000-0000-0000-0000-0000000000c1';
-    perform pg_temp.assert(not (select public.mpt_scan_is_kept(s) from public.scans s where s.id = '11667000-0000-0000-0000-0000000000a1'), st || ' is closed: the scan is released');
-  end loop;
+  update public.removal_tasks set is_open = false, closed_at = now(), closed_reason = 'superseded' where id = '11667000-0000-0000-0000-0000000000c1';
+  perform pg_temp.assert(not (select public.mpt_scan_is_kept(s) from public.scans s where s.id = '11667000-0000-0000-0000-0000000000a1'), 'a closed case releases the scan');
+  update public.removal_tasks set is_open = true, closed_at = null, closed_reason = null where id = '11667000-0000-0000-0000-0000000000c1';
 end $$;
 -- the older reasons to keep a scan are unchanged
 update public.scans set kept_at = now() where id = '11667000-0000-0000-0000-0000000000a1';
 select pg_temp.assert((select public.mpt_scan_is_kept(s) from public.scans s where s.id = '11667000-0000-0000-0000-0000000000a1'), 'kept_at still keeps a scan');
 -- once the case is closed and the scan is purged, the evidence and the case go with it but the anonymous log stays
 update public.scans set kept_at = null where id = '11667000-0000-0000-0000-0000000000a1';
+update public.removal_tasks set state = 'removed', is_open = false, closed_at = now(), closed_reason = 'cancelled' where id = '11667000-0000-0000-0000-0000000000c1';
 do $$ begin perform public.mpt_purge_expired_scans(false); end $$;
 select pg_temp.assert(not exists (select 1 from public.removal_evidence where r2_key = 'evidence/11667/test.png'), 'purging a closed case removes its evidence rows');
 select pg_temp.assert((select count(*) = 2 from public.removal_events), 'and leaves the append-only log alone');
@@ -199,8 +203,8 @@ rollback to savepoint legacy;
 -- in section 7 hid that. So: put the live situation back, apply the fix migration, and read the privileges themselves.
 grant all on table public.removal_events to service_role;
 select pg_temp.assert(has_table_privilege('service_role', 'public.removal_events', 'UPDATE') and has_table_privilege('service_role', 'public.removal_events', 'TRIGGER'), 'fixture: service_role has the wide default privileges, as on live');
-\i supabase/migrations/20261129060000_mpc_11667b_removal_events_grants.sql
-\i supabase/migrations/20261129060000_mpc_11667b_removal_events_grants.sql
+\i supabase/migrations/20261129061000_mpc_11667b_removal_events_grants.sql
+\i supabase/migrations/20261129061000_mpc_11667b_removal_events_grants.sql
 select pg_temp.assert(has_table_privilege('service_role', 'public.removal_events', 'SELECT') and has_table_privilege('service_role', 'public.removal_events', 'INSERT'), 'service_role can read and append');
 select pg_temp.assert(not has_table_privilege('service_role', 'public.removal_events', 'UPDATE'),     'service_role holds no UPDATE on the log');
 select pg_temp.assert(not has_table_privilege('service_role', 'public.removal_events', 'DELETE'),     'service_role holds no DELETE on the log');

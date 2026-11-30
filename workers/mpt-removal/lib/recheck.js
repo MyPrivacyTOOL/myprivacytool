@@ -11,11 +11,11 @@
 //                              case = { case_id, state, recipe_id, submitted_at, checks_done }
 //   fetchPage(case)         -> { page, person, artifacts: [{ phase, artifact, bytes, httpStatus }] }   page/person are runVerify's inputs
 //   findEvent(eventKey)     -> the stored event or null
-//   storeEvidence(row)      -> insert-or-ignore on (case_id, check_index, phase, artifact)
+//   storeEvidence(row)      -> insert-or-ignore on (case_id, check_index, phase, artifact). row.id is deterministic (evidence.js), so the event's evidence_ids stay true on a re-run
 //   evidenceBucket          -> the EVIDENCE R2 binding, or null before MPC-11666
 //   recordEvent(event)      -> { inserted, event }   insert-or-ignore; returns the stored event either way
 //   updateCase(caseId, patch)
-// Against the real tables (MPC-11667 + migration 20261129060000), lib/rows.js does the mapping: the event key is the unique (case_id, check_index) on
+// Against the real tables (MPC-11667 + migration 20261129090000), lib/rows.js does the mapping: the event key is the unique (case_id, check_index) on
 // removal_events, evidence is unique on (case_id, check_index, phase, kind), and a case's submitted_at and checks_done are derived from removal_events
 // (rowToCase), not stored columns, so updateCase writes only state, next_check_at and last_error (casePatchToRow).
 //   health?                 -> { load(), save(state) }  optional: autoDisable state. A disabled recipe version is skipped, and every outcome is recorded.
@@ -23,20 +23,30 @@
 // recipes defaults to the registered ones.
 
 import { runVerify } from './recipe.js';
-import { assertTransition } from './state.js';
+import { assertTransition, MAX_INCONCLUSIVE_CHECKS, MAX_RESUBMITS } from './state.js';
 import { nextCheckAfter } from './schedule.js';
 import { storeEvidence } from './evidence.js';
 import { isDisabled, recordOutcome } from './autoDisable.js';
 import { RECIPES } from '../recipes/index.js';
+import { removalEnabled } from './flag.js';
 
 /**
  * 'submitted' is where a case enters. 'recheck_due' (the last check could not tell) and 'still_listed' are checked again on schedule, otherwise the
- * T+30 and monthly checks would never run for a case that did not end 'removed' at T+14. A 'removed' case is NOT re-checked here: monitoring and
- * re-listing detection are out of scope for MPC-11671 (the state table allows removed -> recheck_due for the later monitoring task).
+ * T+30 and monthly checks would never run for a case that did not end 'removed' at T+14. A 'removed' case IS re-checked (T+30, then monthly): decision 7,
+ * approved 2026-11-29, "state is not closure". blocked and human_required are NOT here: they move only on an explicit human action, never the scheduler.
  */
-export const RECHECKABLE_STATES = Object.freeze(['submitted', 'recheck_due', 'still_listed']);
+export const RECHECKABLE_STATES = Object.freeze(['submitted', 'recheck_due', 'still_listed', 'removed']);
 
 export const checkEventKey = (caseId, checkIndex) => `${caseId}:check:${checkIndex}`;
+
+/**
+ * The entry point a scheduled handler will call: does nothing unless env.REMOVAL_ENABLED is the exact string "true" (see flag.js). Default off.
+ * Nothing calls it yet: index.js stays inert.
+ */
+export async function runDueRechecksIfEnabled(env, opts) {
+  if (!removalEnabled(env)) return { disabled: true, examined: 0, checked: 0, resumed: 0, skipped_disabled: 0, errors: 0, alerts: [], results: [] };
+  return runDueRechecks(opts);
+}
 
 /**
  * The explicit two-signal gate for a re-check. `result` is runVerify()'s answer { verdict, signals }.
@@ -53,14 +63,43 @@ export function applyVerdict(fromState, result) {
   return 'recheck_due';
 }
 
-const patchFor = (c, event) => ({
-  state: event.to_state,
-  checks_done: event.check_index,
-  last_checked_at: event.checked_at,
-  // Only 'removed' ends the schedule here. Everything else is checked again on the next slot.
-  next_check_at: event.to_state === 'removed' ? null : nextCheckAfter(c.submitted_at, event.check_index, event.checked_at),
-  last_error: null,
-});
+/**
+ * What the case does after a check (decision 7, 2.2), on top of the two-signal gate in applyVerdict():
+ *   removed    -> removed, resubmit count and inconclusive streak reset
+ *   listed     -> still_listed (the engine resubmits), attempts + 1; the fourth failure (three resubmits used) -> human_required
+ *   unknown    -> stays recheck_due; the third inconclusive check in a row -> human_required. Never removed, never an endless loop.
+ * `attempts` counts resubmits (a real column); the inconclusive streak is derived from the event log (rows.js unknownStreak), so the two cannot be confused.
+ */
+export function decideNext(c, result) {
+  const gate = applyVerdict(c.state, result);
+  const attempts = c.attempts ?? 0;
+  const streak = c.unknown_streak ?? 0;
+  if (gate === 'removed') return { to_state: 'removed', attempts: 0, unknown_streak: 0 };
+  if (gate === 'still_listed') {
+    const n = attempts + 1;
+    if (n > MAX_RESUBMITS) return { to_state: assertTransition('recheck_due', 'human_required'), attempts: n, unknown_streak: 0 };
+    return { to_state: 'still_listed', attempts: n, unknown_streak: 0 };
+  }
+  const s = streak + 1;
+  if (s >= MAX_INCONCLUSIVE_CHECKS) return { to_state: assertTransition('recheck_due', 'human_required'), attempts, unknown_streak: s };
+  return { to_state: 'recheck_due', attempts, unknown_streak: s };
+}
+
+// Recomputed from the stored EVENT and the case as it was before the check, so a resumed run (the case update was lost) applies exactly what the first run would have.
+const patchFor = (c, event) => {
+  const attempts = c.attempts ?? 0;
+  const streak = c.unknown_streak ?? 0;
+  return {
+    state: event.to_state,
+    checks_done: event.check_index,
+    last_checked_at: event.checked_at,
+    attempts: event.verdict === 'removed' ? 0 : event.verdict === 'listed' ? attempts + 1 : attempts,
+    unknown_streak: event.verdict === 'unknown' ? streak + 1 : 0,
+    // A case handed to a person is not scheduled again; every other case, removed ones included, is checked again on the next slot.
+    next_check_at: event.to_state === 'human_required' ? null : nextCheckAfter(c.submitted_at, event.check_index, event.checked_at),
+    last_error: null,
+  };
+};
 
 export async function runDueRechecks({ now = new Date(), ports, recipes = RECIPES, limit = 20 }) {
   const nowIso = now.toISOString();
@@ -101,12 +140,25 @@ export async function runDueRechecks({ now = new Date(), ports, recipes = RECIPE
           continue;
         }
       }
-      const { page, person, artifacts } = await ports.fetchPage(c);
+      // A fetch that fails or times out is an `unknown` CHECK, not an error: it is recorded (so it counts toward auto-disable and the receipt can say so) and the case stays
+      // due. It can never become `removed`: with no page, neither signal can say gone. Only the error NAME is kept, never its text.
+      let fetched;
+      let fetchFailure = null;
+      try {
+        fetched = await ports.fetchPage(c);
+      } catch (e) {
+        fetchFailure = String(e?.code ?? e?.name ?? 'Error');
+        fetched = { page: null, person: null, artifacts: [{ phase: 'after', artifact: 'html', bytes: null, httpStatus: null }] }; // a capture_failed evidence row, so the failure is on record
+      }
+      const { page, person, artifacts } = fetched;
       const result = await runVerify(recipe, page, person);
-      const toState = applyVerdict(c.state, result);
+      const toState = decideNext(c, result).to_state;
+      const evidenceIds = [];
       for (const a of artifacts ?? []) {
         // Evidence first, so an event never points at evidence that was not written.
-        await ports.storeEvidence(await storeEvidence({ bucket: ports.evidenceBucket, caseId: c.case_id, checkIndex, phase: a.phase ?? 'after', artifact: a.artifact, bytes: a.bytes, httpStatus: a.httpStatus, capturedAt: nowIso }));
+        const row = await storeEvidence({ bucket: ports.evidenceBucket, caseId: c.case_id, checkIndex, phase: a.phase ?? 'after', artifact: a.artifact, bytes: a.bytes, httpStatus: a.httpStatus, capturedAt: nowIso, sourceUrl: c.listing_url });
+        await ports.storeEvidence(row);
+        evidenceIds.push(row.id);
       }
       const { inserted, event } = await ports.recordEvent({
         event_key: eventKey,
@@ -119,15 +171,16 @@ export async function runDueRechecks({ now = new Date(), ports, recipes = RECIPE
         to_state: toState,
         verdict: result.verdict,
         signals: result.signals,
+        evidence_ids: evidenceIds, // the rows this check was decided on: with recipe_id, enough to rebuild the receipt from events + evidence rows alone
       });
       if (inserted && ports.health) {
         const rec = recordOutcome(healthState, { recipeId: result.recipeId, version: result.recipeVersion, outcome: result.outcome });
         await ports.health.save(rec.state);
         if (rec.alert) summary.alerts.push(rec.alert);
       }
-      await ports.updateCase(c.case_id, patchFor(c, event));
+      await ports.updateCase(c.case_id, { ...patchFor(c, event), last_error: fetchFailure });
       summary.checked++;
-      summary.results.push({ case_id: c.case_id, check_index: checkIndex, to_state: event.to_state, verdict: event.verdict, resumed: false });
+      summary.results.push({ case_id: c.case_id, check_index: checkIndex, to_state: event.to_state, verdict: event.verdict, resumed: false, ...(fetchFailure ? { fetch_failed: fetchFailure } : {}) });
     } catch (e) {
       // verify, a transition or storage failed: nothing is recorded, the case stays due and is tried again on the next run. Only the error NAME is kept.
       const code = String(e?.code ?? e?.name ?? 'Error');

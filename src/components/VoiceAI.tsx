@@ -1081,7 +1081,7 @@ export default function VoiceAI({ hexagonData, tile, confirmedCount, totalCount 
       newMessage = `COMPLETE! I've analyzed all ${HEXAGON_COUNT} aspects of your digital shadow across ${HEXAGON_GROUP_COUNT} categories. Your behavioral patterns, fingerprints, stored data, connected accounts, and security status have all been mapped. This comprehensive profile is what the surveillance economy knows about you. Every click, scroll, and keystroke—they see it all.`;
       trackVoiceAIMessage('full_scan_complete');
     } else if (confirmedCount === totalCount && totalCount > 0) {
-      newMessage = `Complete! Your digital shadow is fully mapped. Data brokers collect and sell this kind of data. Ready to take back control?`;
+      newMessage = `Complete! Your digital shadow is fully mapped. Data brokers collect and sell this kind of data. Ready to see your options?`;
     } else if (hexagonData?.confirmed) {
       // Special confirmed messages for fingerprint hexagons
       if (category === 'fingerprint') {
