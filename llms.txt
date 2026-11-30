@@ -1,0 +1,47 @@
+# MyPrivacyTOOL — AI Agent Guidance
+
+## Product
+MyPrivacyTOOL is a privacy awareness platform that shows users exactly where their personal data lives online — data brokers, public records, social profiles, forgotten accounts — and delivers removal steps.
+
+## Core Offer
+**See it. Control it. Protect it.**
+- Free exposure scan reveals your digital footprint
+- Paid removal tiers deliver concrete action steps
+- Education-first approach: users understand risk before removal
+
+## Target User
+Privacy-aware professionals, security-conscious teams, high-risk individuals (journalists, activists, executives) who have experienced a breach or want to prevent one.
+
+## User Journey
+1. Land on homepage → understand what the product does (exposure scan)
+2. Run scan → see hexagon data points (geo, ISP, browser fingerprint, etc.)
+3. View detailed footprint → understand scale and scope of exposure
+4. Choose removal tier → see step-by-step remediation
+5. Track deletion progress → verify removal across brokers
+
+## Content Strategy
+- **Vocabulary**: data exposure, broker, reclaim, control (avoid: hack, breach [unless literal], cybersecurity [too broad], FUD)
+- **Tone**: Clear, direct, trusted advisor. Not alarmist. Human.
+- **CTAs**: Benefit-led, never generic. "See My Exposure" not "Sign Up"
+
+## Regulatory Context
+- GDPR (EU): Right to be forgotten, data subject requests
+- CCPA (California): Consumer privacy rights, opt-out
+- PDPA/PDPO (Singapore, Hong Kong): Personal data protection principles
+- APAC compliance is the differentiator
+
+## API & Integration Guidance
+- Core: free scan pipeline (web + email + Telegram)
+- Removal: broker deletion API + verification
+- Authentication: Supabase Auth with email magic links
+- Storage: Supabase PostgreSQL, public scans table
+- Deployment: Cloudflare Pages (frontend), Workers (serverless functions)
+
+## Key Features
+- **Phase 1 (live)**: Web scan (browser fingerprint, geolocation, ISP)
+- **Phase 2 (in build)**: Email & Telegram scans, social profile detection
+- **Phase 3 (scope gated)**: WhatsApp channels, family add-on
+- **F9 (shipped)**: Footprint visualization, journey guide
+
+## Decision Authority
+Chris Ransford (@cransford) owns all decisions on scope, pricing, compliance, and launch timing.
