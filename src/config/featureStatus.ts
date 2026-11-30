@@ -11,9 +11,9 @@ export const FEATURE_STATUS: Record<FeatureId, FeatureState> = {
   F1: "live",       // MPC-9814 (2026-11-08, director decision A): the F1 live check passed 13/13 on d5fd0d2 (run 42448559567); MyLife/Intelius guide spot-check is MPC-9897 and is not a gate
   // F2 Paid Exposure Report. LIVE test: a signed-in Basic+ account opens the full report; Free sees the free report with an upgrade prompt.
   F2: "planned",
-  // F3 Accounts and Stripe billing. LIVE test: sign in, pay in Stripe Checkout, plan active in account settings, cancel and refund per Terms section 6.
+  // F3 Accounts and Stripe billing. LIVE test: sign in, authorise a removal case, pay in Stripe Checkout the per-case price (first listing, each additional listing, per-case cap, all read from public.plans), cancel and refund per Terms section 6. MPC-11660 (2026-11-29): priced per confirmed removal, not by subscription; no price is typed in code.
   F3: "in_build",   // MPC-9817 (2026-11-08): accounts and email-link sign-in are live (live check run 42455686419 attempt 4); Stripe checkout (MPC-9819) and plan state (MPC-9818) are not, so F3 is not live
-  // F4 Removal requests. LIVE test: an authorised account submits a removal to one broker and a re-check moves it to confirmed / still-listed.
+  // F4 Removal requests. LIVE test: an authorised account submits a removal to one broker and a re-check moves it to confirmed / still-listed; only a two-signal removed is billable, an unconfirmed or unknown outcome is never charged (MPC-11660, sector page section 9). Until this is live, /pricing and Terms section 6 describe removal pricing as not open and carry the F4 marker.
   F4: "planned",
   // F5 Dark-web and breach monitoring. LIVE test: a paid, verified account sees breaches in the report and gets an alert email on a new breach.
   F5: "planned",

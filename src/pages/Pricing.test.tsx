@@ -147,11 +147,19 @@ describe("Pricing A/B tests (MPC-7638)", () => {
   });
 });
 
-describe("Pricing family add-on (MPC-7650)", () => {
-  it("shows the family member add-on price and the privacy rule", () => {
+describe("Pricing removal billing (MPC-11660)", () => {
+  it("states the billing rule in words, quotes no price in code and sells nothing that is not live", () => {
     renderPage(<Pricing />);
-    expect(screen.getByRole("heading", { name: /family members on pro and executive/i })).toBeTruthy();
-    expect(screen.getByText(/\$5\/month each/)).toBeTruthy();
-    expect(screen.getByText(/adults keep their reports private/)).toBeTruthy();
+    const section = screen.getByTestId("pricing-removal-billing");
+    expect(section.textContent).toMatch(/only for a listing that is confirmed removed/);
+    expect(section.textContent).toMatch(/still listed, or that we could not confirm, is never charged/);
+    expect(section.textContent).not.toMatch(/[$]\s?\d|HK\s?[$]/);
+    expect(section.querySelector('[data-feature="F4"]')).not.toBeNull();
+  });
+
+  it("no longer offers the family add-on or claims monitoring (unbuilt)", () => {
+    renderPage(<Pricing />);
+    expect(screen.queryByRole("heading", { name: /family members/i })).toBeNull();
+    expect(document.body.textContent).not.toMatch(/keep it off|\$5\/month/);
   });
 });
