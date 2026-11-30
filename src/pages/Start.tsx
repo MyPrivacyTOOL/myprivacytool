@@ -128,7 +128,7 @@ export default function Start() {
           <p className="text-muted-foreground text-xs tracking-widest uppercase mb-3">A free check of your digital footprint</p>
           <h1 className="text-3xl font-bold text-foreground mb-4 leading-tight">
             Your data is everywhere.<br />
-            <span className="text-brand">See where. Take it back.</span>
+            <span className="text-brand">See where.</span>
           </h1>
           <p className="text-muted-foreground text-sm leading-relaxed">
             A free check of what your browser tells websites about you, plus what your email address reveals. We don't search broker sites for you yet — paste any page that lists you and we'll verify it. Paid plans will add coverage.<FeatureStatus feature="F1" />

@@ -1,5 +1,5 @@
 // MPC-11671: the row mapper and a full re-check run over in-memory tables that enforce the same rules as the SQL
-// (migrations 20261129040000 and 20261129060000). node --test, no network, no database.
+// (migrations 20261129040000 and 20261129090000). node --test, no network, no database.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { eventToRow, rowToEvent, evidenceToRow, rowToEvidence, rowToCase, casePatchToRow } from '../lib/rows.js';
@@ -12,9 +12,9 @@ const CASE = '11671000-0000-0000-0000-0000000000c1';
 const PNG = new Uint8Array([137, 80, 78, 71, 1]);
 
 test('an event maps to removal_events columns and back, signals included', () => {
-  const ev = { event_key: `${CASE}:check:1`, case_id: CASE, check_index: 1, checked_at: '2026-01-15T06:00:00.000Z', recipe_version: 1, from_state: 'submitted', to_state: 'removed', verdict: 'removed', signals: ['search_result', 'page_content'] };
+  const ev = { event_key: `${CASE}:check:1`, case_id: CASE, check_index: 1, checked_at: '2026-01-15T06:00:00.000Z', recipe_id: 'spokeo', recipe_version: 1, evidence_ids: ['1166c000-0000-5000-8000-0000000000e1'], from_state: 'submitted', to_state: 'removed', verdict: 'removed', signals: ['search_result', 'page_content'] };
   const row = eventToRow(ev);
-  assert.deepEqual(Object.keys(row).sort(), ['case_id', 'check_index', 'from_state', 'outcome', 'reason_code', 'recipe_version', 'to_state']);
+  assert.deepEqual(Object.keys(row).sort(), ['case_id', 'check_index', 'evidence_ids', 'from_state', 'outcome', 'reason_code', 'recipe_id', 'recipe_version', 'to_state']);
   assert.equal(row.outcome, 'removed');
   assert.equal(row.reason_code, 'page_content+search_result'); // sorted, so the same signals always give the same code
   assert.ok(row.reason_code.length <= 80 && row.outcome.length <= 40);
@@ -55,15 +55,8 @@ test('a case is built from its task row and its events: submitted_at and checks_
   assert.equal(c.checks_done, 1);
   assert.equal(rowToCase(task, []).checks_done, 0);
   assert.equal(rowToCase(task, []).submitted_at, null);
+  assert.deepEqual(casePatchToRow({ state: 'found', listing_url: 'https://x.test/a', discovery_method: 'search_api', checks_done: 0 }), { state: 'found', listing_url: 'https://x.test/a', discovery_method: 'search_api' }); // MPC-11670
   assert.deepEqual(casePatchToRow({ state: 'removed', checks_done: 3, last_checked_at: 'x', next_check_at: null, last_error: null }), { state: 'removed', next_check_at: null, last_error: null });
-});
-
-test('attempts and is_open are read from the task row; only attempts is written back, and the closure columns never are', () => {
-  const task = { case_id: CASE, state: 'recheck_due', recipe_id: 'spokeo', next_check_at: null, attempts: 2, is_open: true };
-  assert.deepEqual([rowToCase(task, []).attempts, rowToCase(task, []).is_open], [2, true]);
-  assert.equal(rowToCase({ ...task, is_open: false }, []).is_open, false);
-  assert.deepEqual([rowToCase({ ...task, attempts: undefined, is_open: undefined }, []).attempts, rowToCase({ ...task, attempts: undefined, is_open: undefined }, []).is_open], [0, true]); // an older select is open, with no attempts
-  assert.deepEqual(casePatchToRow({ state: 'human_required', attempts: 3, is_open: false, closed_at: 'x', closed_reason: 'cancelled' }), { state: 'human_required', attempts: 3 });
 });
 
 // ---- in-memory tables with the same rules as the SQL ----
@@ -111,13 +104,12 @@ test('a run over tables that enforce the SQL rules writes one event and one evid
   assert.equal(t.evidence.length, 2);
   assert.equal(t.refused.length, 0);
   assert.ok(t.evidence.every((e) => e.r2_key === null && e.missing_reason === 'r2_not_provisioned' && /^[0-9a-f]{64}$/.test(e.sha256)));
-  assert.deepEqual({ state: t.tasks[0].state, next: t.tasks[0].next_check_at, attempts: t.tasks[0].attempts }, { state: 'removed', next: '2026-01-31T00:00:00.000Z', attempts: 0 }); // removed is re-checked at T+30
+  assert.deepEqual({ state: t.tasks[0].state, next: t.tasks[0].next_check_at }, { state: 'removed', next: '2026-01-31T00:00:00.000Z' }); // still ours: re-checked at T+30
   const ev = rowToEvent(t.events.find((e) => e.check_index === 1));
   assert.deepEqual([ev.verdict, ev.signals], ['removed', ['page_content', 'search_result']]);
-  // and the receipt built from those rows says verified clean, with dates, because the stored event names both signals
+  // and the receipt built from those rows says removed, because the stored event names both signals
   const receipt = buildReceipt({ caseRow: { ...t.tasks[0], submitted_at: '2026-01-01T00:00:00.000Z' }, checks: [ev], evidence: t.evidence.map(rowToEvidence) });
-  assert.equal(receipt.status, 'verified_clean');
-  assert.equal(receipt.headline, 'removed on 15 Jan 2026 · last verified clean 15 Jan 2026 · next check 31 Jan 2026');
+  assert.equal(receipt.status, 'removed');
 });
 
 test('a crash after the event is written is resumed from the stored row, with the schedule anchored on the derived submitted_at', async () => {

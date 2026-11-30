@@ -308,7 +308,7 @@ const Pricing = () => {
           <h2 id="family-plan" className="mb-2 text-xl font-semibold text-foreground">Family members on Pro and Executive</h2>
           <p className="text-muted-foreground">
             Add up to 4 family members for $5/month each, on one subscription. Everyone gets their own scan history,
-            reports and monitoring. You can see the reports of children on your plan; adults keep their reports private from each other.<FeatureStatus feature="F3" />
+            reports and monitoring<FeatureStatus feature="F5" />. You can see the reports of children on your plan; adults keep their reports private from each other.<FeatureStatus feature="F3" />
           </p>
         </section>
 

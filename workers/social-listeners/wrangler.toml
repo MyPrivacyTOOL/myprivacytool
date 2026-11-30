@@ -69,6 +69,9 @@ TELEGRAM_DASHBOARD_LINKS = "on"
 # MPC-7894: /fix wizard, kept here so a deploy does not wipe it (the flags workflow value was dropped by the next deploy, so /fix fell through to the normal bot).
 # Only acts for senders in PROBE_TELEGRAM_IDS (allow-listed test accounts) whose stored consent is confirmed; needs the fix_wizard_items table. Rollback: set "off" (or delete this line) and deploy.
 TELEGRAM_FIX_WIZARD = "on"
+# MPC-11622: show the tier-weighted exposure score (exposure-tier-1) in the Telegram baseline report, plus the Changes line in the re-scan message. Owner approved the flip 2026-11-30.
+# Only acts for senders in PROBE_TELEGRAM_IDS (allow-listed test accounts) unless TELEGRAM_SCAN_SCOPE="all" (NOT set). report.exposure is stored either way. Rollback: delete this line (or set "off") and deploy.
+TELEGRAM_EXPOSURE_DISPLAY = "on"
 # CK-8502 (owner decision D1, 2026-10-28; legal/wording/retention approved by the owner; migration 20261028110000 applied): records the Telegram hexagon values of every
 # private, non-bot message (name, @username, language, time, message text) as one social_events row, adds the approved disclosure sentence to replies, and lets STOP erase
 # for ANY private sender. Kept here so a deploy does not wipe it. Rollback: set "off" (or delete this line) and deploy; stored rows go with the contact (STOP, or mpt_erase_social_contact).

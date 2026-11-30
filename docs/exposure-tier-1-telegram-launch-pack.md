@@ -17,6 +17,7 @@ Done (mechanical, asserted in `workers/social-listeners/exposure-report.vitest.t
 **Not done:**
 - The swarm run on this copy. No swarm was run in this session.
 - The **real-people check**. It needs real people and is Chris's. Nothing here claims it happened.
+- Status 2026-11-30: the owner approved the flag flip and the web wording in the session chat. The real-people check is still not recorded as done, so the flip goes ahead without it, on the owner's approval. It reaches allow-listed test accounts only.
 
 ## 2. What users will see (rendered by the real code)
 
@@ -88,7 +89,7 @@ About "Not returned" above: This field did not come back in this scan. That can 
 
 ## 3. Flip runbook (Chris only: production switch, held)
 
-Preconditions: the real-people check is recorded; the wording in section 5 is approved (or replaced); the decisions in section 6 are made.
+Preconditions: the real-people check is recorded (waived by the owner on 2026-11-30, see section 1); the wording in section 5 is approved (or replaced); the decisions in section 6 are made.
 
 The change is one line in `workers/social-listeners/wrangler.toml`, in `[vars]`, after `TELEGRAM_FIX_WIZARD = "on"`:
 
@@ -100,9 +101,9 @@ TELEGRAM_EXPOSURE_DISPLAY = "on"
 
 Open it as a PR, add the PR to `docs/HELD_PRS.md`, and merge only on Chris's word. After the deploy, send "scan me" from an allow-listed account and check the report starts with `Telegram exposure`. Rollback: revert that PR.
 
-## 4. Fix wizard and re-check are unchanged
+## 4. Fix wizard and re-check
 
-`RISK_VERSION` is still `risk-count-1`, so existing baselines stay comparable with re-checks. The Changes indicator (`3 of 4 settings changed`) is built (`telegramChanges`) but **not shown in the bot yet**; wiring it into the re-check message is a follow-up and needs its own copy review.
+`RISK_VERSION` is still `risk-count-1`, so existing baselines stay comparable with re-checks. With the flag on, the "Scan again" message adds one line: `Changes this re-scan saw: 1 of 4 settings changed.` It counts only changeable settings that the re-scan saw go from returned to not returned. It never reads the "I fixed it" tick or the self-confirmed items (tested: a self-confirmed fix with no observed change reads 0 of 4), and it is not an input to the exposure score. With the flag off the message is unchanged.
 
 ## 5. Proposed wording for "how the Telegram score works" (DRAFT, needs Chris; not published)
 
@@ -113,33 +114,20 @@ The approved web page (`/how-we-calculate-your-score`, `src/pages/ScoreMethod.ts
 > A field that did not come back may be hidden by your settings, or may be one you never filled in. One scan cannot tell which, so we never call it protected or safe. We only say a setting changed when a later scan sees it change.
 > Telegram's number is only for Telegram. It is not comparable with a web or email number, and we never add or rank them.
 
-## 6. One method, decided: `shared/exposure` is it (owner decision on the MPC-11622 row, 2026-11-28)
+## 6. One method: done (web and email are channel definitions on `shared/exposure`)
 
-PR 950 (MPC-11569) merged `shared/hexagon-registry/scoreV3.js`, a second library implementing the same rules for web (47 fields) and email (6). The owner decided that `shared/exposure/` (`exposure-tier-1`) is THE shared method. `scoreV3.js` stays on `main`, unused, until web and email are ported onto `shared/exposure` as channel definitions in a later phase of MPC-11622, and it is deleted in the same PR. Nothing consumes either library yet, so no user has seen a number from either.
+The owner decided on the MPC-11622 row (2026-11-28) that `shared/exposure/` (`exposure-tier-1`) is THE shared method. The web and email phase has landed: PR 958 (squash `b4a3ebc`, deploy green) added `channels/web.js` (47 observable data points, floor 76), `channels/email.js` (6 built checks, floor 40), `scope.generated.js` (built from the registry and the approved catalogue tiers, so no 310 KB catalogue import in a Worker), fixtures and tests (13 web and 11 email profiles), and `docs/exposure-tier-1-web-email-fixtures.md`. The duplicate `scoreV3` engine from PR 950 is gone; its data and tests moved over. Telegram, web and email now all call `defineChannel` / `scoreExposure`. Nothing calls the web or email definitions yet: no page, report, bot, baseline or headline uses them. WhatsApp has no definition yet; it plugs in the same way.
 
-The two agree on the formula, tiers, fixed denominator, rounding, the required wording and the stack labels. They differ in places the port has to settle (checked against the code and the fixtures, not assumed):
+Two findings from that phase that matter for any launch:
+1. **The method-change sentence is true for Telegram and false for web.** `methodChangeSentence()` says the old method "used to count every field the same", which is accurate for Telegram's old `14 of 30 = 47%` and wrong for the old web score (a category-weighted 0-100). Web needs its own wording before it ships. A draft is in `docs/exposure-tier-1-copy-draft.md`; it needs the owner's approval and is not shipped.
+2. **Fields a channel cannot observe are counted per channel.** Telegram treats an unobserved field as an incomplete scan (no score). Web counts "not checked" as not returned, because the registry cannot tell "found nothing" from "could not run", but a scan where nothing produced a result has no score. Email treats "not checked" as not observed, so a report with an unreachable source has no email score. The core never invents a number.
 
-| | `scoreV3.js` (web, email) | `shared/exposure` (Telegram) |
-|---|---|---|
-| Adding a channel | edit and regenerate `scopeV3.js` | `defineChannel({...})` |
-| Position in range | share of the changeable weight that came back | `(exposure - floor) / (100 - floor)`, as written in the brief |
-| Profile P08 (no last name) | 29% | 20% |
-| Profile P09 | 41% | 42% |
-| Fix-list points | tier share to one decimal, not re-scored | exact drop of the rounded score, whole numbers |
-| Field not observed (check failed) | counts 0; no score only if nothing was evaluated | no score (incomplete) |
-| Version label | `exposure-v3` | `exposure-tier-1` |
-
-For the port, reuse from `scoreV3` as DATA and TESTS, not as an engine: `scopeV3.js` (in-scope ids, approved catalogue tiers, always-sent vs changeable; generated by `scripts/build-scope-v3.mjs`, small enough for a Worker, unlike the 310 KB `catalogue.js`), `scoreV3.fixtures.mjs` (13 web and 10 email profiles), and the monotonic, floor and determinism tests. Use the approved catalogue tiers, not the registry's `truth.sensitivity`.
-
-Two things the port must decide, because the table above shows they differ:
-1. **Position.** The two definitions are equal whenever every always-sent field came back. For an account missing one (for example no last name) the brief's literal formula can read below the floor and has to clamp, while the changeable-share form means exactly "0% = nothing changeable is exposed". This pack keeps the brief's formula for Telegram. Switching is a one-line change in `scoreExposure` plus the fixture table.
-2. **Fields a channel cannot observe** (web). Telegram treats an unobserved field as an incomplete scan. The web scan has fields it can never observe, so the port needs a per-channel setting for how those count (`zero` or `incomplete`).
+One definition still differs by design: Telegram reports position as `(exposure - floor) / (100 - floor)`, as the brief writes it, clamped at 0 below the floor. That is equal to "share of the changeable weight that came back" whenever every always-sent field came back.
 
 ## 7. Still open
 
-1. The port of web and email onto `shared/exposure` (a later phase of MPC-11622; needs an owning session recorded on the row).
-2. A calibrated Telegram band, once real scores have been seen. Until then position only.
-3. Web headline: `exposure-v1` is still what web shows. Making the tier-weighted score the web headline is a separate owner-approved flip.
-4. The cross-channel wording (rules page section 10) must be in product copy before any multi-channel view ships.
-5. The Changes indicator is built but not shown in the bot (section 4).
-6. The six Telegram real-user gates in `docs/telegram-rollout-gates.md` are open: the baseline scan is allow-list only, so nothing Telegram can be shown to a real person yet, whatever the score.
+1. A calibrated Telegram band, once real scores have been seen. Until then position only.
+2. Any consumer of web or email scores (page, report, baseline, headline). Web still shows `exposure-v1`. Making the tier-weighted score the web headline is a separate owner-approved flip, and needs the web wording (finding 1 above).
+3. The cross-channel wording (rules page section 10) must be in product copy before any multi-channel view ships.
+4. The six Telegram real-user gates in `docs/telegram-rollout-gates.md` are open: the baseline scan is allow-list only, so nothing Telegram can be shown to a real person yet, whatever the score.
+5. WhatsApp: no definition yet.
