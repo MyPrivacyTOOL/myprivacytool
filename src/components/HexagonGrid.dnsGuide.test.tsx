@@ -79,5 +79,7 @@ describe('DNS-leak fix guide', () => {
     fireEvent.click(screen.getByRole('button', { name: /see how to fix/i }));
     await act(async () => { await vi.advanceTimersByTimeAsync(500); }); // the guide is React.lazy: let it load
     expect(screen.getByTestId('dns-guide')).toHaveAttribute('data-open', 'true');
-  });
+    // Walking 40 confirmations through the reveal waves takes ~3s locally and over 5s on the CI runner with coverage on,
+    // so it gets its own budget instead of the 5s default.
+  }, 30_000);
 });
