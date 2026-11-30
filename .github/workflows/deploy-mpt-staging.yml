@@ -1,0 +1,69 @@
+name: Deploy mpt-staging Worker (manual)
+
+# CK-11624: deploys the SAME workers/mpt-leads source to the non-production Worker "mpt-staging" using workers/mpt-leads/wrangler.staging.toml.
+# MANUAL ONLY (workflow_dispatch): it never runs on a push, so a merge never deploys staging by accident.
+# Safety: refuses to run if the staging config declares a route, a custom domain, a cron trigger or the production hostname; it
+# prints only secret NAMES and fails if the staging service key is missing. It never touches the live mpt-leads Worker.
+#
+# Repo secrets required (same as deploy-mpt-leads.yml): CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID.
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-mpt-staging
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Refuse anything that could touch the live Worker
+        run: |
+          set -e
+          f=workers/mpt-leads/wrangler.staging.toml
+          grep -qE '^name = "mpt-staging"$' "$f" || { echo "::error::staging config must be named mpt-staging"; exit 1; }
+          grep -qE '^ENVIRONMENT = "staging"$' "$f" || { echo "::error::staging config must set ENVIRONMENT = staging"; exit 1; }
+          # comment lines are ignored; only real config lines are checked
+          if grep -vE '^[[:space:]]*#' "$f" | grep -qE '^[[:space:]]*(routes|route|crons|custom_domain)[[:space:]]*=|^\[triggers\]|api\.myprivacytool\.io|xmdmkumwxpgahmlweuug'; then
+            echo "::error::staging config must not declare routes, triggers, a custom domain, the production hostname or the production Supabase project"; exit 1
+          fi
+          echo "OK: staging config is standalone and non-production"
+
+      - name: Pre-deployment checks (Cloudflare secrets present)
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: node scripts/ci/check-env.mjs --require CLOUDFLARE_API_TOKEN,CLOUDFLARE_ACCOUNT_ID
+
+      - name: Test Worker (stubbed fetch)
+        run: node workers/mpt-leads/worker.test.mjs && node workers/mpt-leads/business-requests.test.mjs
+
+      - name: Deploy
+        uses: cloudflare/wrangler-action@v3
+        env:
+          NPM_CONFIG_LEGACY_PEER_DEPS: 'true'
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          workingDirectory: workers/mpt-leads
+          command: deploy --config wrangler.staging.toml
+
+      - name: Verify the staging service key survived (names only)
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          curl -sf --oauth2-bearer "$CLOUDFLARE_API_TOKEN" \
+            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/mpt-staging/secrets" \
+            | python3 -c 'import sys,json;print("\n".join(sorted(x["name"] for x in json.load(sys.stdin)["result"])))' > /tmp/staging.secrets
+          echo "mpt-staging secret names:"; cat /tmp/staging.secrets
+          grep -qx SUPABASE_SERVICE_ROLE_KEY /tmp/staging.secrets || { echo "::error::SUPABASE_SERVICE_ROLE_KEY is missing on mpt-staging"; exit 1; }
+          echo "OK: staging service key present"

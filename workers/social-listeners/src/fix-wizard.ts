@@ -2,7 +2,8 @@
 // snapshot; inline buttons walk one issue at a time (contextual question -> guide -> "I fixed it" / keep / skip / back). The USER changes their own settings.
 // Four things stay separate and are never merged into one score: the baseline (never overwritten), the user's intention, the self-report, and the re-check observation.
 // Skipping, keeping or closing a prompt is never completion. Sharing is a plain Telegram share link the user chooses to open: nothing personal is in it.
-import { RISK_VERSION, SCAN_VERSION, scanAllowed } from "./baseline-scan";
+import { RISK_VERSION, SCAN_VERSION, exposureDisplayEnabled, scanAllowed } from "./baseline-scan";
+import { telegramChanges } from "../../../shared/exposure/channels/telegram.js";
 import { deleteReply, eraseSender } from "./delete-my-data";
 import { DRAFT_BANNER, type Guide, guideFor, listedGuides } from "./fix-guides";
 import { type BaselineRow, type Outcome, RECHECK_VERSION, type Recheck, type Summary, issueOutcome, recheckFrom, summarise, comparable } from "./fix-recheck";
@@ -158,7 +159,7 @@ async function runRecheck(env: Env, base: BaselineRow, ids: SenderIds, from: unk
   return { r, saved: ins.ok, duplicate: ins.ok && ins.rows.length === 0, rateLimited: false, snapshotId: ins.rows[0] ? String(ins.rows[0].id) : null };
 }
 
-function summaryText(base: BaselineRow, s: Summary | null, r: Recheck, items: Map<string, Item>): string {
+function summaryText(base: BaselineRow, s: Summary | null, r: Recheck, items: Map<string, Item>, showChanges = false): string {
   const selfDone = listedGuides().filter((g) => g.kind === "self" && items.get(g.code)?.self_confirmed_at);
   const self = listedGuides().filter((g) => g.kind === "self");
   const lines: string[] = ["Scan again (" + day(new Date().toISOString()) + ")", ""];
@@ -167,7 +168,10 @@ function summaryText(base: BaselineRow, s: Summary | null, r: Recheck, items: Ma
   else {
     lines.push("OBSERVED by the bot, same fields both times:", `Before (${day(base.created_at)}): ${s.before} of ${s.compared} returned to the bot.`, `Now: ${s.after} of ${s.compared} returned.`,
       ...(s.gone.length ? [`No longer returned: ${s.gone.length} item(s).`] : []), ...(s.appeared.length ? [`Newly returned: ${s.appeared.length} item(s).`] : []),
-      ...(s.skipped ? [`${s.skipped} item(s) could not be compared this time.`] : []), ...(r.completeness === "partial" ? ["Only part of the check worked (" + r.notes.join(", ") + ")."] : []),
+      ...(s.skipped ? [`${s.skipped} item(s) could not be compared this time.`] : []),
+      // MPC-11622: the Changes indicator (rules page section 6): settings this re-scan SAW go from returned to not returned. Evidence only: it reads the two scans, never the self-report, and it is not part of the exposure score. Shown only with TELEGRAM_EXPOSURE_DISPLAY=on.
+      ...(showChanges ? [`Changes this re-scan saw: ${telegramChanges(base.report!.hexagons!, r.hexagons).text}.`] : []),
+      ...(r.completeness === "partial" ? ["Only part of the check worked (" + r.notes.join(", ") + ")."] : []),
       "A lower number means the bot receives less. It is not proof that you are safer in real life or that every exposure is resolved.");
   }
   lines.push("", `SELF-CONFIRMED by you (not checked, kept separate): ${selfDone.length} of ${self.length} settings. I cannot see these settings.`, "",
@@ -268,6 +272,6 @@ async function rescan(env: Env, base: BaselineRow, ids: SenderIds, update: unkno
   if (run.duplicate) return plain("That request was already processed. Send /fix to continue.");
   log.info("fix_wizard_rescan", { completeness: run.r.completeness, saved: run.saved, comparable: comparable(base) });
   const share = `https://t.me/share/url?url=${encodeURIComponent("https://myprivacytool.io/scan")}&text=${encodeURIComponent(SHARE_TEXT)}`;
-  return { text: summaryText(base, summarise(base, run.r), run.r, items) + "\n\nOptional: the Share button opens Telegram's share picker with a generic message. It contains none of your details, and nothing is sent unless you choose a chat.",
+  return { text: summaryText(base, summarise(base, run.r), run.r, items, exposureDisplayEnabled(env)) + "\n\nOptional: the Share button opens Telegram's share picker with a generic message. It contains none of your details, and nothing is sent unless you choose a chat.",
     keyboard: [[{ text: "Share (optional)", url: share }], [{ text: "Delete my scan data", callback_data: data(base, "dd") }], [{ text: "Back to list", callback_data: data(base, "l") }]] };
 }

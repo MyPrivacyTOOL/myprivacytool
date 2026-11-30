@@ -16,7 +16,7 @@ test("the reveal covers the whole screen, then one button hands over to the page
 
   // MPC-10835: the reveal covers the home headline, so it says what the product is itself.
   await expect(dialog.getByTestId("reveal-product-sentence")).toHaveText(
-    "MyPrivacyTOOL shows you what any website can learn about you from your browser and device, and what you can do about it.",
+    "MyPrivacyTOOL shows you what the internet can find out about you, and guides you through opting out of what you don't want shared.",
   );
   await expect(dialog.getByTestId("reveal-product-sentence")).toBeInViewport();
 
