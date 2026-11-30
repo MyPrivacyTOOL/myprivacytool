@@ -6,27 +6,77 @@ import path from "node:path";
 // Hermetic: fixtures.ts aborts every non-local request, so nothing is sent or saved. Screenshot timing: T0 = the dialog first visible.
 const SHOTS = process.env.MPC_7471_SHOTS_DIR || path.join("test-results", "mpc-7471-f1-tiles");
 
-async function finishScan(page: Page) {
+// MPC-11738: the real browser's WebRTC answer depends on the machine (a CI runner with a routable address and UDP egress reports a "leak",
+// a laptop behind mDNS does not), which made this spec pass or fail with the runner. Pin it: the page always sees one private and one public
+// candidate, the worst case for the DNS-leak path, so any dialog it opens during the scan opens every run.
+async function pinLeakingWebRtc(page: Page) {
+  await page.addInitScript(() => {
+    class LeakingRTC {
+      onicecandidate: ((e: { candidate: { candidate: string } | null }) => void) | null = null;
+      createDataChannel() { return {}; }
+      async createOffer() { return {}; }
+      async setLocalDescription() {
+        setTimeout(() => {
+          this.onicecandidate?.({ candidate: { candidate: "candidate:1 1 udp 1 192.168.1.20 5000 typ host" } });
+          this.onicecandidate?.({ candidate: { candidate: "candidate:2 1 udp 1 203.0.113.7 5000 typ srflx" } });
+          this.onicecandidate?.({ candidate: null });
+        }, 0);
+      }
+      close() {}
+    }
+    (window as unknown as { RTCPeerConnection: unknown }).RTCPeerConnection = LeakingRTC;
+  });
+}
+
+// Drives the scan until the completion dialog is up. Never relies on tile order or count: it waits for the completion test id, and while
+// waiting it closes anything else that opened (by that dialog's own accessible name, not by index) and records it, so the test can fail
+// loudly if a dialog that should not open during a scan did. role=alertdialog is the "is this a guess" prompt that belongs to the scan.
+async function finishScan(page: Page): Promise<string[]> {
   await page.goto("/?hex_v2=1&view=grid");
   await expect(page.getByTestId("risk-profile")).toBeVisible({ timeout: 30_000 });
   const tiles = page.locator('[role="list"][aria-label="Detected data points"] [role="button"]');
-  const dialog = page.getByTestId("scan-complete-dialog");
+  const complete = page.getByTestId("scan-complete-dialog");
   const guess = page.getByRole("alertdialog");
+  const stray: string[] = [];
   for (let i = 0, n = 0; i < 1500; i++) {
-    if (await dialog.count()) return;
+    if (await complete.count()) return stray;
     if (await guess.count()) { await guess.getByRole("button").first().click({ force: true }).catch(() => {}); continue; }
+    const others = page.locator('[role="dialog"]:not([data-testid="scan-complete-dialog"])');
+    if (await others.count()) {
+      const name = (await others.first().getAttribute("aria-label").catch(() => null)) ?? ((await others.first().locator("h1,h2,[id]").first().textContent().catch(() => "")) ?? "").trim();
+      stray.push(name || "(unnamed dialog)");
+      await page.keyboard.press("Escape");
+      await expect(others).toHaveCount(0, { timeout: 5000 });
+      continue;
+    }
     const count = await tiles.count();
-    if (count) { await tiles.nth(n % count).click({ force: true }).catch(() => {}); n++; }
+    if (count) {
+      const tile = tiles.nth(n % count);
+      // force:true skips Playwright's hit test, so on mobile a tile under the fixed header would click the Help button instead (it opens
+      // a dialog by itself in the test's eyes). Scroll the tile to the middle and only click it if it is the element at its own centre.
+      const open = await tile.evaluate((el) => {
+        el.scrollIntoView({ block: "center" });
+        const r = el.getBoundingClientRect();
+        const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+        return !!hit && el.contains(hit);
+      }).catch(() => false);
+      if (open) await tile.click({ force: true }).catch(() => {});
+      n++;
+    }
     else await page.waitForTimeout(300);
     if (n % 12 === 0) await page.waitForTimeout(150); // let the next reveal wave animate in
   }
+  return stray;
 }
 
 test("honest tiles: completion opens exactly one counts-only dialog that stays open", async ({ page }, testInfo) => {
   test.setTimeout(420_000);
   fs.mkdirSync(SHOTS, { recursive: true });
   const kind = testInfo.project.name;
-  await finishScan(page);
+  await pinLeakingWebRtc(page);
+  const stray = await finishScan(page);
+  // With the honest tiles on, the DNS-leak guide opens only from the visitor pressing "See how to fix"; it must not open by itself over the scan (MPC-11738).
+  expect(stray, "dialogs that opened by themselves during the scan").toEqual([]);
 
   const dialog = page.getByRole("dialog");
   await expect(dialog).toBeVisible();

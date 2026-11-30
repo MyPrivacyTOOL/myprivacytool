@@ -51,7 +51,7 @@ test('receipt for a case that ends unknown or still_listed is unconfirmed, says 
 test('only a latest check that names both signals prints removed; a stored removed state alone is downgraded', () => {
   const good = buildReceipt({ caseRow: baseCase('removed'), checks: [REMOVED_CHECK], evidence: AFTER });
   assert.equal(good.status, 'removed');
-  assert.deepEqual(good.recheck_dates.scheduled, []);
+  assert.deepEqual(good.recheck_dates.scheduled, ['2026-01-31T00:00:00.000Z']); // decision 7: a removed case is re-checked, not closed
   assert.deepEqual(good.checks[0].signals, ['page_content', 'search_result']);
   for (const bad of [
     { ...REMOVED_CHECK, signals: ['page_content'] },

@@ -9,6 +9,11 @@ workers_dev = false
 [observability]
 enabled = true
 
+[vars]
+# MPC-11667c: the removal engine switch, a plain binding like SCAN_ALLOWANCE_ENABLED (lib/flag.js). Only the exact string "true" is on. OFF here, which is production;
+# staging sets "true" in its own deploy config (not in this repo). Nothing reads it yet: index.js stays inert and there is no handler, cron, queue consumer or route.
+REMOVAL_ENABLED = "false"
+
 # TODO(MPC-11666): the evidence bucket and the job queue do not exist yet. Declared here COMMENTED OUT on purpose so nothing
 # can bind to (or accidentally create) them from this task. MPC-11666 creates the real resources and confirms the names below
 # (the names here are the proposals in the MPC-11665 build spec); then uncomment in that task's own PR.

@@ -29,7 +29,9 @@ export function pageContentCheck(goneMarkers) {
 export function searchResultCheck(domain) {
   return (page, person) => {
     const s = page && page.search;
-    if (!s || s.ok !== true || !Array.isArray(s.results)) return 'unknown';
+    // A failed search, and a search that returned nothing at all, tell us nothing: an empty answer is what a rate limit, a block or a broken query looks like too.
+    // 'gone' needs a search that WORKED (ok, at least one result) and none of them is the listing.
+    if (!s || s.ok !== true || !Array.isArray(s.results) || s.results.length === 0) return 'unknown';
     const onDomain = s.results.filter((r) => {
       try { const h = new URL(r.url).hostname; return h === domain || h.endsWith(`.${domain}`); } catch { return false; }
     });
