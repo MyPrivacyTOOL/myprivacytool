@@ -358,7 +358,8 @@ test('the scheduler never picks up blocked or human_required, and no library fil
   assert.ok(!RECHECKABLE_STATES.includes('blocked') && !RECHECKABLE_STATES.includes('human_required'));
   assert.ok(RECHECKABLE_STATES.includes('removed'));
   const dir = fileURLToPath(new URL('../lib/', import.meta.url));
-  for (const f of readdirSync(dir)) assert.doesNotMatch(readFileSync(dir + f, 'utf8'), /is_open|closed_reason|closed_at/, `${f} must not touch the closure fields`);
+  // MPC-11671: the one allowed mention is the read-only filter in lib/db.js (`is_open=eq.true`), so a closed case is not re-checked (decision 7). Anything else, a write or any other field, still fails.
+  for (const f of readdirSync(dir)) assert.doesNotMatch(readFileSync(dir + f, 'utf8').replaceAll('is_open=eq.true', ''), /is_open|closed_reason|closed_at/, `${f} must not touch the closure fields`);
 });
 
 test('criterion 3: three consecutive inconclusive re-checks land in human_required, not removed and not an endless loop', async () => {

@@ -9,9 +9,15 @@ workers_dev = false
 [observability]
 enabled = true
 
+# MPC-11671: the daily re-check. Checks are scheduled at T+14, T+30 and monthly, so once a day is plenty; minute 17 on purpose (not on the hour). Inert today: the Worker is
+# not deployed, REMOVAL_ENABLED is "false", and no page fetcher exists (lib/scheduled.js). SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY are secrets set at deploy, not here.
+[triggers]
+crons = ["17 3 * * *"]
+
 [vars]
 # MPC-11667c: the removal engine switch, a plain binding like SCAN_ALLOWANCE_ENABLED (lib/flag.js). Only the exact string "true" is on. OFF here, which is production;
-# staging sets "true" in its own deploy config (not in this repo). Nothing reads it yet: the engine is not wired to the queue or the mailbox (only the MPC-11666 smoke handlers are), and there is no cron or route.
+# staging sets "true" in its own deploy config (not in this repo). Read by lib/scheduled.js (the cron): with "false" the run does nothing. The engine is not wired to the queue or the mailbox
+# (only the MPC-11666 smoke handlers are), and there is no route.
 REMOVAL_ENABLED = "false"
 
 # MPC-11666: smoke-test switch. Only the exact string "true" is on. OFF here. Chris sets "true" for the one smoke run (scripts/removal-smoke) and back to "false" after.
