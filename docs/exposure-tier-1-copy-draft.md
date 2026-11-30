@@ -1,6 +1,6 @@
 # Exposure score: copy draft for owner approval (MPC-11569)
 
-**DRAFT. Nothing here is shipped, wired or shown to anyone.** It is wording the owner must approve before any page, report or email changes. Rules: Notion "MPT > Exposure scoring — the rules for every channel" (2026-11-27), sections 4 and 11.
+**APPROVED by the owner on 2026-11-29 ("Y", in session): sections 1, 2 and 3 below, and no band names (the position in the range you can change is shown instead). NOT shipped, wired or shown to anyone.** The approved wording now lives, tested, in `shared/exposure/copy.js`; nothing calls it. What still waits for a separate owner go: swapping the live "CHECKED AND CLEAR" label in the registry and reports, and moving the web headline off exposure-v1 (section 4). Rules: Notion "MPT > Exposure scoring — the rules for every channel" (2026-11-27), sections 4 and 11.
 
 ## 1. The one sentence that ships with the change (rule 11)
 
