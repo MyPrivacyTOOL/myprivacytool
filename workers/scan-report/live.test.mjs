@@ -66,13 +66,18 @@ console.error = warn;
       patch: async (p, row) => { if (failPatch) throw Object.assign(new Error('column missing'), { status: 400 }); log.patches.push([p, row]); if (viewed) return []; viewed = true; return [{ id: ID }]; },
       rpc: async (fn, args) => { if (fn === 'mpt_learning_count') log.rpcs.push([fn, args]); return null; } };   // the live read makes other calls too
   };
-  const open = (sb, headers) => run(new Request('https://x/api/scan/live', { headers: { Origin: ORIGINS[0], ...headers } }), { sb });
+  const open = (sb, headers, query = '?open=1') => run(new Request(`https://x/api/scan/live${query}`, { headers: { Origin: ORIGINS[0], ...headers } }), { sb });
   const bearer = { Authorization: `Bearer ${verifyToken}` };
   let d = viewDb(); await open(d, bearer); await open(d, bearer);
   check(d.log.patches.length === 2 && d.log.patches[0][0] === `scans?id=eq.${ID}&report_viewed_at=is.null` && Object.keys(d.log.patches[0][1]).join() === 'report_viewed_at', 'report view: only the timestamp is written, only while empty');
   check(d.log.rpcs.length === 1 && d.log.rpcs[0][0] === 'mpt_learning_count' && d.log.rpcs[0][1].p_dimension === 'funnel_step' && d.log.rpcs[0][1].p_key === 'report_viewed' && !JSON.stringify(d.log.rpcs).includes(ID) && !JSON.stringify(d.log.rpcs).includes('ada'), 'report view: counted once; the counter gets no scan id or address');
   d = viewDb({ email: 'testingnt69+nightly-20261127@gmail.com' }); await open(d, bearer);
   check(d.log.rpcs[0]?.[1].p_key === 'report_viewed_test', 'report view: a test address is counted apart');
+  // A tab that was already open when the report went out (the confirm page): its later reads carry no open=1.
+  d = viewDb(); await open(d, bearer, ''); await open(d, bearer, ''); await open(d, bearer, '?open=0');
+  check(d.log.patches.length === 0 && d.log.rpcs.length === 0, 'report view: a later read by a tab that was already open is not a view');
+  const poll = await open(viewDb(), bearer, '');
+  check(poll.status === 200, 'report view: a later read still gets the page');
   d = viewDb({ status: 'pending' }); await open(d, bearer);
   check(d.log.patches.length === 0 && d.log.rpcs.length === 0, 'report view: nothing before the report is sent');
   d = viewDb(); await run(get(await makeLiveToken(env, ID)), { sb: d });
