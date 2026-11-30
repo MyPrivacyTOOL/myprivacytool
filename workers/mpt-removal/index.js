@@ -1,6 +1,8 @@
 // MPC-11668: mpt-removal entry point. Deliberately inert: the recipe engine lives in lib/ and recipes/ and is exercised by
-// test/*.test.mjs only. No queue consumer, no route and no binding until MPC-11666 provisions them. workers_dev = false and there
-// is no deploy workflow, so this cannot be reached from the internet.
+// test/*.test.mjs only. workers_dev = false and there is no deploy workflow, so this cannot be reached from the internet.
+// MPC-11666: the queue and email handlers below do ONE thing, the smoke test (lib/smoke.js), and only while SMOKE_ENABLED is exactly "true" (it is "false").
+// With it off, the Email Worker rejects every mail and the queue consumer retries every message. The recipe engine is still not wired to either.
+import { smokeQueue, smokeEmail } from './lib/smoke.js';
 export { VERDICTS, validateRecipe, assertRecipe, runVerify } from './lib/recipe.js';
 export { STATES, TRANSITIONS, assertTransition, isBillableCheck, MAX_INCONCLUSIVE_CHECKS, MAX_RESUBMITS } from './lib/state.js';
 export { recordOutcome, isDisabled } from './lib/autoDisable.js';
@@ -13,9 +15,12 @@ export { storeEvidence, EVIDENCE_REASON } from './lib/evidence.js';
 export { eventToRow, rowToEvent, evidenceToRow, rowToEvidence, rowToCase, casePatchToRow } from './lib/rows.js';
 export { buildReceipt, buildReceiptFromRows, receiptInputFromRows, ReceiptRebuildError, receiptDate, signReceipt, verifyReceipt, renderReceiptHtml, handleReceiptRequest } from './lib/receipt.js';
 export { RECIPES } from './recipes/index.js';
+export { smokeEnabled, smokeQueue, smokeEmail } from './lib/smoke.js';
 
 export default {
   async fetch() {
     return new Response('mpt-removal is not live', { status: 404 });
   },
+  queue: (batch, env) => smokeQueue(batch, env),
+  email: (message, env) => smokeEmail(message, env),
 };
