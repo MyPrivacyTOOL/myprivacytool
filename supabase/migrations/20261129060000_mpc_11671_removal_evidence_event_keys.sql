@@ -1,0 +1,9 @@
+-- MPC-11671: HISTORY PLACEHOLDER. This file contains no SQL on purpose.
+--
+-- Live has version 20261129060000 recorded as applied: the manual deploy-supabase run 46240116546 (2026-11-29 07:54 UTC) pushed the evidence and event keys
+-- migration while it still carried this version. It was renamed to 20261129090000_mpc_11671_removal_evidence_event_keys.sql afterwards (PR 981) to remove a
+-- version clash with the grants file, and `supabase db push` then refused to run: "Remote migration versions not found in local migrations directory"
+-- (run 46259313897). Per supabase/MIGRATIONS.md a version that is applied on live gets an empty placeholder so the CLI sees the same history.
+--
+-- The real SQL is in 20261129090000_mpc_11671_removal_evidence_event_keys.sql. It is idempotent (tested applying twice), so the next push re-applying it
+-- changes nothing. Do not add statements here, and do not delete this file: live history would again disagree with the repo.

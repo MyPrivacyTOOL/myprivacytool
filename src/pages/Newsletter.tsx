@@ -161,7 +161,7 @@ export default function Newsletter() {
 
         {/* Footer */}
         <p className="text-muted-foreground text-xs text-center mt-10">
-          MyPrivacyTOOL · See it. Control it. Protect it.
+          MyPrivacyTOOL · See what the internet knows about you.
         </p>
       </div>
     </div>

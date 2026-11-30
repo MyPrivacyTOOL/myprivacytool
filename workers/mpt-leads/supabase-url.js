@@ -13,3 +13,11 @@ export function resolveSupabaseUrl(env) {
 // One log line, host-free, that says why a Supabase call was skipped.
 export const missingSupabaseUrlMessage = (env) =>
   `SUPABASE_URL is required when ENVIRONMENT=${env.ENVIRONMENT}; refusing the production default`;
+
+// CK-11624: Notion is the live CRM. Production (ENVIRONMENT unset or "production") keeps today's behaviour even when the token is
+// missing (it fails loudly, as before). Any other environment WITHOUT a Notion token skips the CRM write and the lead count instead of
+// failing the request, so a staging or local run can exercise the Supabase path alone. With a token, non-production still writes to Notion.
+export function notionConfigured(env) {
+  if (env.NOTION_TOKEN) return true;
+  return String(env.ENVIRONMENT || 'production').trim().toLowerCase() === 'production';
+}

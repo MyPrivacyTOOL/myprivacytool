@@ -4,7 +4,7 @@ import { callRecipient } from '../../shared/recipients/outbound.ts';
 import { workerRecipientContext } from '../../shared/recipients/worker-ctx.ts';
 import { blogSubscribe } from './blog-subscribe.js';   // MPC-10616
 import { createBusinessRequest, markLate, postDigest, sendDelayNotices } from './business-requests.js';   // MPC-9825
-import { resolveSupabaseUrl, missingSupabaseUrlMessage } from './supabase-url.js';   // CK-11575
+import { resolveSupabaseUrl, missingSupabaseUrlMessage, notionConfigured } from './supabase-url.js';   // CK-11575, CK-11624
 // MPC-7471-F4: the score versions this Worker may store. The scoring itself runs in the browser (and, for saved scans, in scan-report) from the same shared contract.
 import { SCORE_VERSION, LEGACY_SCORE_VERSION } from '../../shared/hexagon-registry/score.js';
 
@@ -338,7 +338,9 @@ export default {
       if (referrer)     properties['Referrer']     = { url: referrer };
 
       // MPC-9885: the lead row carries the contact fields, country/city, browser/os/device, utm tags and referrer (read from `properties` above).
-      const nr = await callRecipient('notion', {
+      // CK-11624: a non-production run with no NOTION_TOKEN skips the CRM write (and the count below); production is unchanged.
+      const crmOn = notionConfigured(env);
+      const nr = !crmOn ? { ok: true } : await callRecipient('notion', {
         url: 'https://api.notion.com/v1/pages',
         init: {
           method: 'POST',
@@ -363,7 +365,7 @@ export default {
       // 2. Count total real leads (exclude healthcheck entries)
       let totalLeads = '?';
       try {
-        const countResp = await callRecipient('notion', {
+        const countResp = !crmOn ? { ok: false } : await callRecipient('notion', {
           url: `https://api.notion.com/v1/databases/${env.LEADS_DB_ID}/query`,
           init: {
             method: 'POST',

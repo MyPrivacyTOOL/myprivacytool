@@ -64,7 +64,7 @@ const Enterprise = () => {
               Enterprise
             </div>
             <h1 className="text-4xl md:text-5xl font-bold leading-tight mb-6 tracking-tight">
-              Employee data exposure, <span className="text-brand">managed at scale</span>
+              Where your employees&apos; data is listed, <span className="text-brand">in one place</span>
             </h1>
             <p className="text-muted-foreground text-lg mb-4 leading-relaxed">
               Home addresses, personal numbers and family details listed by data brokers give attackers

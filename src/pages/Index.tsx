@@ -304,7 +304,7 @@ const Index = () => {
               id="hero-heading"
               className="max-w-4xl text-2xl sm:text-4xl md:text-6xl font-bold mb-4 sm:mb-6 text-center leading-tight text-foreground [text-wrap:balance]"
             >
-              Your data is everywhere. See where. Take it back.
+              Your data is everywhere. See where.
             </h1>
           </div>
         </section>

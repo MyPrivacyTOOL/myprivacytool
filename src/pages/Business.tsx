@@ -89,8 +89,8 @@ const Business = () => {
               scams easier to run.
             </p>
             <p className="text-muted-foreground text-base mb-8">
-              We run company-wide privacy audits and help remove your team from
-              data broker listings, so you can see it and take control of it.
+              We run company-wide privacy audits and give your team guides to opt
+              out of data broker listings, so you can see it and act on it.
             </p>
 
             <div className="flex flex-wrap gap-4 text-sm text-muted-foreground">
