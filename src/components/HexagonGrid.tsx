@@ -378,11 +378,9 @@ export default function HexagonGrid({ hexagons: allHexagons, deviceData, spotlig
           type: 'dns',
           message: DNS_BANNER,
         });
-        // Classic flow (honest tiles off, the production default today): auto-show the fix guide after a short delay, as before.
-        // MPC-11738: not with the honest tiles on. There the visitor already has the banner's "See how to fix" button (and, on the
-        // one-job screen, the "dns-note" link), and the notice is a guess. A modal that opens by itself mid-scan sits over the
-        // tiles and can open before the scan-complete dialog, so two dialogs compete and the wrong one comes first.
-        if (!v2) setTimeout(() => setShowDNSFixGuide(true), 2000);
+        // MPC-11738 follow-up: the fix guide opens only when the visitor presses "See how to fix" (the banner, or the dns-note on the one-job screen).
+        // It used to open by itself 2s after this guess. The guess comes from WebRTC addresses, not from a DNS test, and a modal that opens by
+        // itself mid-scan sits over the tiles and can open before the scan-complete dialog.
       }
     } catch (error) {
       console.error('Security check failed:', error);
