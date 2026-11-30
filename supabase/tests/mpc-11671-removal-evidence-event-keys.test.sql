@@ -44,6 +44,7 @@ insert into public.removal_tasks (id, user_id, signal_id, broker_name) values
 create temp table c as select case_id from public.removal_tasks where id = '11671000-0000-0000-0000-0000000000c1';
 grant select on c to service_role;
 
+-- PostgREST answers 23505 with HTTP 409. workers/mpt-removal/lib/db.js sends plain inserts and reads that 409 as "already stored", so the 23505 refusals below are what it relies on.
 -- ===== 4. evidence: stored, or says why it is not =====
 -- an MPC-11667 style row (no check_index, stored) is still accepted
 select pg_temp.assert(pg_temp.try_as('service_role', $q$insert into public.removal_evidence (case_id, kind, r2_key, sha256) select case_id, 'screenshot', 'k/old', repeat('a',64) from c$q$) = '', 'a legacy row is accepted');

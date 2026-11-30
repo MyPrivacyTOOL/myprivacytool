@@ -56,12 +56,12 @@ test('listDue with nothing due makes one request and returns an empty list', asy
   assert.equal(f.calls.length, 1);
 });
 
-test('recordEvent inserts with ignore-duplicates and NO on_conflict list (a partial unique index cannot be named there)', async () => {
+test('recordEvent is a plain insert: no resolution preference and no on_conflict list (a partial unique index cannot be named there)', async () => {
   const f = fake(() => ({ status: 201, body: [{ case_id: CASE, check_index: 1, from_state: 'submitted', to_state: 'removed', outcome: 'removed', reason_code: 'page_content+search_result', recipe_id: 'spokeo', recipe_version: 1, evidence_ids: [], created_at: '2026-01-15T06:00:00.000Z' }] }));
   const r = await ports(f).recordEvent({ case_id: CASE, check_index: 1, from_state: 'submitted', to_state: 'removed', verdict: 'removed', signals: ['search_result', 'page_content'], recipe_id: 'spokeo', recipe_version: 1, evidence_ids: [] });
   const c = f.calls[0];
   assert.equal(c.method, 'POST');
-  assert.equal(c.headers.Prefer, 'resolution=ignore-duplicates,return=representation');
+  assert.equal(c.headers.Prefer, 'return=representation');
   assert.equal(c.query.get('on_conflict'), null);
   assert.equal(c.body.outcome, 'removed');
   assert.equal(c.body.reason_code, 'page_content+search_result');
@@ -69,17 +69,42 @@ test('recordEvent inserts with ignore-duplicates and NO on_conflict list (a part
   assert.equal(r.event.verdict, 'removed');
 });
 
-test('recordEvent on a duplicate (nothing returned) reads the stored event and says inserted:false', async () => {
-  const f = fake((c) => c.method === 'POST' ? { status: 201, body: [] } : { body: [{ case_id: CASE, check_index: 1, to_state: 'recheck_due', outcome: 'unknown', reason_code: null, evidence_ids: [], created_at: '2026-01-15T06:00:00.000Z' }] });
-  const r = await ports(f).recordEvent({ case_id: CASE, check_index: 1, from_state: 'submitted', to_state: 'recheck_due', verdict: 'unknown', signals: [] });
+// What PostgREST answers when a plain insert hits a unique index (SQLSTATE 23505).
+const CONFLICT = { status: 409, body: { code: '23505', message: 'duplicate key value violates unique constraint ... (jane@example.test)' } };
+const EVENT = { case_id: CASE, check_index: 1, from_state: 'submitted', to_state: 'recheck_due', verdict: 'unknown', signals: [] };
+const EVIDENCE_ROW = { id: 'ev-1', case_id: CASE, check_index: 1, phase: 'after', artifact: 'screenshot', r2_key: null, sha256: 'a'.repeat(64), http_status: 404, captured_at: '2026-01-15T06:00:00.000Z', missing_reason: 'r2_not_provisioned', source_url: 'https://x.test/a' };
+
+test('recordEvent on a 409 reads the stored event back and says inserted:false', async () => {
+  const f = fake((c) => c.method === 'POST' ? CONFLICT : { body: [{ case_id: CASE, check_index: 1, to_state: 'recheck_due', outcome: 'unknown', reason_code: null, evidence_ids: [], created_at: '2026-01-15T06:00:00.000Z' }] });
+  const r = await ports(f).recordEvent(EVENT);
   assert.equal(r.inserted, false);
   assert.equal(r.event.to_state, 'recheck_due');
+  assert.equal(r.event.checked_at, '2026-01-15T06:00:00.000Z');
+  assert.deepEqual(f.calls.map((c) => c.method), ['POST', 'GET']);
+  assert.equal(f.calls[1].query.get('case_id'), `eq.${CASE}`);
   assert.equal(f.calls[1].query.get('check_index'), 'eq.1');
 });
 
 test('recordEvent throws a code, not a silent success, if the event is neither inserted nor stored', async () => {
-  const f = fake(() => ({ body: [] }));
-  await assert.rejects(ports(f).recordEvent({ case_id: CASE, check_index: 1, to_state: 'recheck_due', verdict: 'unknown', signals: [] }), (e) => e.code === 'event_not_stored');
+  for (const post of [{ status: 201, body: [] }, CONFLICT]) {
+    const f = fake((c) => c.method === 'POST' ? post : { body: [] });
+    await assert.rejects(ports(f).recordEvent(EVENT), (e) => e.code === 'event_not_stored' && !e.message.includes('jane'));
+  }
+});
+
+test('storeEvidence on a 409 returns quietly after one request', async () => {
+  const f = fake(() => CONFLICT);
+  assert.equal(await ports(f).storeEvidence(EVIDENCE_ROW), undefined);
+  assert.equal(f.calls.length, 1);
+});
+
+test('any other failed insert still throws the code only, never the body', async () => {
+  for (const name of ['recordEvent', 'storeEvidence']) {
+    const f = fake(() => ({ status: 500, body: { message: 'failing row contains (jane@example.test)' } }));
+    await assert.rejects(ports(f)[name](name === 'recordEvent' ? EVENT : EVIDENCE_ROW),
+      (e) => e.code === 'supabase_http_500' && e.message === 'supabase_http_500' && !JSON.stringify(e).includes('jane'));
+    assert.equal(f.calls.length, 1);
+  }
 });
 
 test('findEvent turns the run key into (case_id, check_index)', async () => {
@@ -89,11 +114,11 @@ test('findEvent turns the run key into (case_id, check_index)', async () => {
   assert.equal(f.calls[0].query.get('check_index'), 'eq.3');
 });
 
-test('storeEvidence is insert-or-ignore, no on_conflict list, with the deterministic id and the kind column', async () => {
+test('storeEvidence is a plain insert, no on_conflict list, with the deterministic id and the kind column', async () => {
   const f = fake(() => ({ status: 201 }));
-  await ports(f).storeEvidence({ id: 'ev-1', case_id: CASE, check_index: 1, phase: 'after', artifact: 'screenshot', r2_key: null, sha256: 'a'.repeat(64), http_status: 404, captured_at: '2026-01-15T06:00:00.000Z', missing_reason: 'r2_not_provisioned', source_url: 'https://x.test/a' });
+  await ports(f).storeEvidence(EVIDENCE_ROW);
   const c = f.calls[0];
-  assert.equal(c.headers.Prefer, 'resolution=ignore-duplicates,return=minimal');
+  assert.equal(c.headers.Prefer, 'return=minimal');
   assert.equal(c.query.get('on_conflict'), null);
   assert.equal(c.body.id, 'ev-1');
   assert.equal(c.body.kind, 'screenshot');

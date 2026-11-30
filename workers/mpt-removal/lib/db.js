@@ -2,9 +2,11 @@
 // recipient wrapper (registry key "supabase") with the data items it carries declared. The tables are removal_tasks, removal_events and removal_evidence
 // (MPC-11667 + migrations 20261129090000 and 20261129100000). lib/rows.js does the column mapping; this file only moves rows.
 //
-// Idempotency lives in the tables, not here: removal_events is unique on (case_id, check_index) and removal_evidence on (case_id, check_index, phase, kind) (partial
-// unique indexes), so both inserts are `Prefer: resolution=ignore-duplicates` with NO on_conflict column list. PostgREST then sends a bare `ON CONFLICT DO NOTHING`,
-// which works with a partial index; a column list would not (Postgres cannot infer a partial index from one).
+// Idempotency lives in the tables: removal_events is unique on (case_id, check_index) and removal_evidence on (case_id, check_index, phase, kind) (partial unique
+// indexes). PostgREST cannot be asked to skip those rows: `resolution=ignore-duplicates` targets the primary key unless on_conflict names columns, and a column list
+// cannot name a partial index (Postgres cannot infer one from it). So both inserts are plain inserts, a repeat is refused (23505, HTTP 409), and a 409 from either
+// insert means "already stored": recordEvent reads the stored row back, storeEvidence returns. PostgREST also answers 409 to a foreign key violation: recordEvent
+// then finds nothing to read back and throws event_not_stored (removal_events has no foreign key); an evidence insert for a case erased mid-run is dropped.
 //
 // Errors carry a code only (supabase_http_<status>), never the response body: PostgREST can echo a value that violated a constraint.
 
@@ -55,6 +57,16 @@ export function removalDb(env, fetchImpl = undefined) {
 export function makePorts(env, { fetchPage, fetchImpl } = {}) {
   const { call } = removalDb(env, fetchImpl);
 
+  // An insert that a repeated or resumed run may send again. Only a 409 is swallowed; every other failure throws as usual.
+  const insert = async (table, body, prefer) => {
+    try {
+      return { rows: await call(table, 'POST', '', body, prefer) };
+    } catch (e) {
+      if (e.status !== 409) throw e;
+      return { rows: null };
+    }
+  };
+
   const eventRow = async (caseId, checkIndex) => {
     const rows = await call('removal_events', 'GET', `case_id=eq.${enc(caseId)}&check_index=eq.${Number(checkIndex)}&select=*&limit=1`);
     return Array.isArray(rows) && rows.length ? rowToEvent(rows[0]) : null;
@@ -84,12 +96,12 @@ export function makePorts(env, { fetchPage, fetchImpl } = {}) {
     },
 
     async storeEvidence(row) {
-      await call('removal_evidence', 'POST', '', evidenceToRow(row), 'resolution=ignore-duplicates,return=minimal');
+      await insert('removal_evidence', evidenceToRow(row), 'return=minimal');
     },
 
-    // Insert-or-ignore. On a conflict nothing comes back, so the stored row is read and returned with inserted:false.
+    // Insert, or on a repeat read the stored row and return it with inserted:false.
     async recordEvent(event) {
-      const rows = await call('removal_events', 'POST', '', eventToRow(event), 'resolution=ignore-duplicates,return=representation');
+      const { rows } = await insert('removal_events', eventToRow(event), 'return=representation');
       if (Array.isArray(rows) && rows.length) return { inserted: true, event: rowToEvent(rows[0]) };
       const existing = await eventRow(event.case_id, event.check_index);
       if (!existing) throw Object.assign(new Error('event_not_stored'), { name: 'EventNotStored', code: 'event_not_stored' });
