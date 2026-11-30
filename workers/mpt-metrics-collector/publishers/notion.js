@@ -5,6 +5,7 @@
 import { hkDate, hkDayStartOf } from '../lib/hk.js';
 import { learningLoopConfigured, publishLearningLoop } from './learning-loop.js';
 import { notesLine as emailNotesLine } from '../collectors/email-delivery.js';
+import { SETTLED_LAG_DAYS } from '../collectors/ga4.js';
 import { callRecipient } from '../../../shared/recipients/outbound.ts';
 import { recipientCtx } from '../lib/recipient-ctx.js';
 
@@ -231,6 +232,9 @@ export async function publishAll(env, now = new Date(), { day, weekOf, parts = P
   const run = async (label, fn) => { try { out.push(await fn()); } catch (e) { out.push({ kind: label, action: 'error', error: String(e?.message ?? e).split(env.NOTION_TOKEN).join('[redacted]').slice(0, 300) }); } };
   const d = day || addDays(today, -1);
   if (parts.includes('daily')) await run('daily', () => publishDaily(env, d, now));
+  // The collector pulls GA4 again for the day that ended 48 hours earlier, so the scheduled run rewrites that day's row with the later
+  // numbers. A run for an explicit day publishes only that day.
+  if (parts.includes('daily') && !day) await run('daily-settled', () => publishDaily(env, addDays(d, -SETTLED_LAG_DAYS), now));
   const w = weekOf || (new Date(`${today}T00:00:00Z`).getUTCDay() === 1 ? addDays(today, -7) : null);
   if (w && parts.includes('weekly')) await run('weekly', () => publishWeekly(env, w, now));
   // MPC-7493: the learning-loop page for the same week, when a parent page is configured. Aggregates only.
