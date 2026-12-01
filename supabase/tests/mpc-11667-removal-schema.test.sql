@@ -24,6 +24,8 @@ create temp table shape_before as
 -- re-applying 040000 puts ITS mpt_scan_is_kept (open = state not removed / still_listed) back; the chain's last word is 20261129100000 (decision 7, is_open), so apply it again
 -- and let every later purge assertion in this file run against the function that is actually the end of the chain.
 \i supabase/migrations/20261129100000_mpc_11667c_removal_spine_reconcile.sql
+-- and 20261201140000 (MPC-11667f) is the chain's real last word on mpt_scan_is_kept: apply it too, so section 8 runs against the function production would have
+\i supabase/migrations/20261201140000_mpc_11667f_scan_hold_needs_authorisation.sql
 select pg_temp.assert((select b.cols is not distinct from
     (select string_agg(table_name || '.' || column_name || ':' || data_type || ':' || is_nullable || ':' || coalesce(column_default, ''), ',' order by table_name, column_name)
        from information_schema.columns where table_schema = 'public' and table_name in ('removal_tasks','removal_evidence','removal_events','removal_authorisations'))

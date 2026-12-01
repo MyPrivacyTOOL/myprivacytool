@@ -153,8 +153,25 @@ describe("Pricing removal billing (MPC-11660)", () => {
     const section = screen.getByTestId("pricing-removal-billing");
     expect(section.textContent).toMatch(/only for a listing that is confirmed removed/);
     expect(section.textContent).toMatch(/still listed, or that we could not confirm, is never charged/);
-    expect(section.textContent).not.toMatch(/[$]\s?\d|HK\s?[$]/);
     expect(section.querySelector('[data-feature="F4"]')).not.toBeNull();
+    expect(section.textContent).toMatch(/Removal is not open yet/);
+  });
+
+  // MPC-11660: the rule a buyer can compute, with every figure read from the plans data and none typed in the page source.
+  it("states first listing, each additional listing and the per-case cap, from the plans data", () => {
+    renderPage(<Pricing />);
+    const rule = screen.getByTestId("pricing-removal-rule").textContent ?? "";
+    expect(rule).toContain("HK$250 for the first listing");
+    expect(rule).toContain("plus HK$50 for each additional listing");
+    expect(rule).toContain("never more than HK$700 for one case");
+    expect(rule).toContain("Not a subscription");
+    expect(screen.getByTestId("pricing-removal-examples").textContent).toBe("1 confirmed listing: HK$2502 confirmed listings: HK$3003 confirmed listings: HK$350");
+  });
+
+  it("shows the per-case plan once, in its own section, not as a monthly card", () => {
+    renderPage(<Pricing />);
+    expect(screen.queryByRole("heading", { level: 2, name: "Removal" })).toBeNull();
+    expect(screen.getAllByRole("button", { name: "Choose plan" })).toHaveLength(3);
   });
 
   it("no longer offers the family add-on or claims monitoring (unbuilt)", () => {

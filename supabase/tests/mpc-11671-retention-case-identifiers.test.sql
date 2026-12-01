@@ -39,6 +39,10 @@ select pg_temp.assert((select count(*) = 3 from information_schema.columns where
 
 -- ===== 3. fixtures: user 1 with three overdue scans (a1, a2, a3), user 2 with one (a4) =====
 insert into public.users (id, email) values ('1167100e-0000-0000-0000-000000000001', 'case.test+11671@example.test'), ('1167100e-0000-0000-0000-000000000002', 'lone.test+11671@example.test');
+-- MPC-11667f: an open case holds its scan only when the person has signed an authorisation (case_id null = covers every case of theirs), so both people sign one
+insert into public.removal_authorisations (user_id, case_id, jurisdiction, scope, document_sha256, signed_at) values
+  ('1167100e-0000-0000-0000-000000000001', null, 'HK', 'discovery, removal', repeat('c', 64), now()),
+  ('1167100e-0000-0000-0000-000000000002', null, 'HK', 'discovery, removal', repeat('d', 64), now());
 insert into public.scans (id, user_id, email_scanned, source, report_sent_at, delivery_status, delivery_status_at)
   select ('1167100e-0000-0000-0000-0000000000' || n)::uuid, u::uuid, 'scan' || n || '.test+11671@example.test', 'web_scan', now() - interval '9 days', 'delivered', now() - interval '9 days'
     from (values ('a1', '1167100e-0000-0000-0000-000000000001'), ('a2', '1167100e-0000-0000-0000-000000000001'), ('a3', '1167100e-0000-0000-0000-000000000001'), ('a4', '1167100e-0000-0000-0000-000000000002')) v(n, u);
@@ -124,9 +128,12 @@ begin
   perform pg_temp.assert(exists (select 1 from public.scans where id = '1167100e-0000-0000-0000-0000000000a2') and exists (select 1 from public.removal_tasks where id = '1167100e-0000-0000-0000-0000000000c2'), 'a2: no identifiers, so the scan and the case are untouched');
   perform pg_temp.assert(not exists (select 1 from public.scans where id = '1167100e-0000-0000-0000-0000000000a3'), 'a3: no case, purged as before');
   perform pg_temp.assert(exists (select 1 from public.users where id = '1167100e-0000-0000-0000-000000000001'), 'user 1 still has a held scan, so the user stays');
-  -- the limit, stated as a test: a user with no other scan and no account is purged with the scan, and the user's cases go with the user (the free-record deletion promise holds)
-  perform pg_temp.assert(not exists (select 1 from public.scans where id = '1167100e-0000-0000-0000-0000000000a4') and not exists (select 1 from public.users where id = '1167100e-0000-0000-0000-000000000002')
-                           and not exists (select 1 from public.removal_tasks where id = '1167100e-0000-0000-0000-0000000000c4'), 'a4: a user with no account is purged with the scan and takes the case with them');
+  -- MPC-11667g REVERSES the limit that PR 1007 stated here as a test. 1007: "a user with no other scan and no account is purged with the scan, and the user's cases go with the user
+  -- (the free-record deletion promise holds)". Now: the SCAN is still purged on schedule (the promise about the scan holds), but the purge keeps the USER ROW while any case of theirs is open,
+  -- because deleting the user would cascade-delete a live removal case. The user is deleted by mpt_sweep_closed_case_users once all their cases are closed (tested in mpc-11667g).
+  perform pg_temp.assert(not exists (select 1 from public.scans where id = '1167100e-0000-0000-0000-0000000000a4'), 'a4: the scan was purged on schedule');
+  perform pg_temp.assert(exists (select 1 from public.users where id = '1167100e-0000-0000-0000-000000000002') and exists (select 1 from public.removal_tasks where id = '1167100e-0000-0000-0000-0000000000c4' and is_open and signal_id is null),
+                           'a4 (MPC-11667g): a user with no account but an OPEN case is kept by the purge, and so is the case');
 end $$;
 
 -- ===== 7. deleting an account deletes the user's cases, including one that no longer has a scan =====

@@ -6575,7 +6575,7 @@ export const HEXAGON_CATALOGUE = [
   "slug": "linkedin-custom-url-cross-platform-leakage",
   "channel": "general",
   "group": "Core",
-  "arrival": "B",
+  "arrival": "D",
   "risk": "high",
   "label": "LinkedIn Custom URL Cross-Platform Leakage",
   "reveals": "",

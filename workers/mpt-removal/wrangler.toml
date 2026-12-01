@@ -20,6 +20,10 @@ crons = ["17 3 * * *"]
 # (only the MPC-11666 smoke handlers are), and there is no route.
 REMOVAL_ENABLED = "false"
 
+# MPC-11666 follow-up: the evidence reconciler (lib/evidenceCleanup.js) lists R2 objects whose case no longer exists. It runs in the cron only with the EVIDENCE binding and REMOVAL_ENABLED "true", and is a DRY RUN
+# (counts only) unless this is the exact string "true". Chris sets "true" after reading one dry-run result.
+EVIDENCE_CLEANUP_APPLY = "false"
+
 # MPC-11666: smoke-test switch. Only the exact string "true" is on. OFF here. Chris sets "true" for the one smoke run (scripts/removal-smoke) and back to "false" after.
 # While off, the Email Worker rejects every mail and the queue consumer retries every message.
 SMOKE_ENABLED = "false"

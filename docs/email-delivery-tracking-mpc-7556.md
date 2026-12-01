@@ -13,7 +13,7 @@ Status words: **TESTED** (stubbed backend and a real Postgres 16 in CI) · **NOT
 | `email.bounced` (Transient / Undetermined / no type) | status `bounced`, type stored | none (a soft bounce is not a reason to stop; we do not guess) |
 | `email.failed` | status `failed` | none (a send failure is not a bounce) |
 | `email.complained` | status `complained` (beats everything) | **THE opt-out**, source `complaint` |
-| `email.clicked` | `click_count`, `first_click_at`; status unchanged | none. Only links we tagged (`utm_*`); **no tracking pixels**, `email.opened` is ignored |
+| `email.clicked` | `click_count`, `first_click_at`; status unchanged | none. **Click tracking is off since CK-11888** (below), so new emails send no click events; **no tracking pixels**, `email.opened` is ignored |
 
 One row per email the provider accepted, written by `sendEmail()` (`lib/emailSends.js`): provider message id, email type (confirm, report, followup, unsubscribe-request, unsubscribed, referral-invite, referral-reward, hk-spam-day10, ...), a test flag. **No address, subject or body.** The report email also keeps its own `scans.delivery_status` (CK-8503) so the request lifecycle is unchanged. The address in a bounce or complaint event is used once, to write the hashed opt-out, and is never stored or logged.
 
@@ -21,7 +21,7 @@ A retried event is harmless: states are ranked in SQL, the opt-out is idempotent
 
 ## 2. Daily numbers
 
-`mpt-metrics-collector` (00:15 HKT) calls `mpt_email_delivery_counts` for the previous Hong Kong day and writes one `mpt_raw_metrics` row (`supabase / email_delivery_daily`): per email type `sent, delivered, bounced, bounced_hard, complained, clicked`, totals, and a rolling 7-day window. The existing Notion daily-row publisher adds one Notes line of counts per type (no schema change, no addresses). Delivered includes complained (a complaint means it arrived). Test sends (the owner's test mailbox) are excluded in SQL.
+`mpt-metrics-collector` (00:15 HKT) calls `mpt_email_delivery_counts` for the previous Hong Kong day and writes one `mpt_raw_metrics` row (`supabase / email_delivery_daily`): per email type `sent, delivered, bounced, bounced_hard, complained, clicked`, totals, and a rolling 7-day window. The existing Notion daily-row publisher adds one Notes line of counts per type (no schema change, no addresses). The line shows no clicked count (CK-11888): the stored `clicked` field stays 0 and means "not measured", not "nobody clicked". Delivered includes complained (a complaint means it arrived). Test sends (the owner's test mailbox) are excluded in SQL.
 
 ## 3. Alert thresholds
 
@@ -38,7 +38,9 @@ Also alerts if the numbers cannot be read (a silent check is how MPC-7535 was mi
 
 1. Apply migration `20261028140000_mpc_7556_email_sends.sql` to production (and the CK-8503 receipts migration, which the report row uses). Until then sends are not recorded and events are acknowledged without being stored per send.
 2. In Resend: create a webhook to `https://mpt-scan-report.myprivacytool.workers.dev/api/resend-webhook` for the events sent, delivered, delivery_delayed, bounced, failed, complained, clicked; store its signing secret as GitHub secret `SCAN_REPORT_RESEND_WEBHOOK_SECRET` (the deploy workflow copies it to the Worker; until then the endpoint answers 404).
-3. In Resend (domain settings): click tracking ON, open tracking OFF (open tracking is a pixel).
+3. In Resend (domain settings): click tracking **OFF**, open tracking OFF (open tracking is a pixel).
+
+**Why click tracking is off (CK-11888, 1 Dec 2026).** Resend click tracking is a whole-domain setting that rewrites every link in the body of each HTML email, and its documentation offers no per-link or per-email opt-out ([tracking](https://resend.com/docs/dashboard/domains/tracking)). Several of our links carry a private key or personal value (results, sign-in, unsubscribe, referral and team invitations, keep-my-scan), which therefore went into click-tracking addresses. Switching it on again would do so again. Report views are measured in our own database. Emails sent before the change keep their rewritten links.
 
 ## 6. Rollback
 
