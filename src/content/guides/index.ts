@@ -4,6 +4,7 @@ import RemoveFromGoogle, * as removeFromGoogle from "./removeFromGoogle";
 import StopSpam, * as stopSpam from "./stopSpam";
 import GithubProfile, * as githubProfile from "./githubProfile";
 import CardTestingAndMonitoring, * as cardTestingAndMonitoring from "./cardTestingAndMonitoring";
+import InsurerBreachesRthk, * as insurerBreachesRthk from "./insurerBreachesRthk";
 
 export interface GuideSection {
   id: string;
@@ -47,5 +48,10 @@ export const guides: Record<string, Guide> = {
     Content: CardTestingAndMonitoring,
     sections: cardTestingAndMonitoring.sections,
     faqs: cardTestingAndMonitoring.faqs,
+  },
+  "prudential-fwd-data-breaches-what-rthk-reported": {
+    Content: InsurerBreachesRthk,
+    sections: insurerBreachesRthk.sections,
+    faqs: insurerBreachesRthk.faqs,
   },
 };
