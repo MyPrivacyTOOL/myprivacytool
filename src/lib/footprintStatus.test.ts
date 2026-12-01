@@ -30,7 +30,7 @@ describe("/footprint/ status badges", () => {
 
   it("Live is exactly the 54 web scan checks + the email check(s) seen returning a real result: the page never shows anything else as Live", () => {
     expect(dataset.filter((d) => d.tile === "live").map((d) => d.id).sort()).toEqual([...HEXAGONS.map((h) => h.id), ...EMAIL_LIVE_IDS].sort());
-    expect(dataset.filter((d) => d.tile === "live")).toHaveLength(55);
+    expect(dataset.filter((d) => d.tile === "live")).toHaveLength(59);
     expect(page).toContain("t==='live'&&!LIVE_IDS.has(id)?'planned'"); // a dataset can not make any other item Live
     for (const id of EMAIL_LIVE_IDS) expect(page).toContain(`'${id}'`);
     for (const id of EMAIL_BUILT_UNPROVEN_IDS) { expect(page).not.toContain(`'${id}'`); expect(dataset.find((x) => x.id === id)!.tile).toBe("in_build"); }

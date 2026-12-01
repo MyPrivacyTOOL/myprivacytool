@@ -15,10 +15,10 @@ export const TILE_LABEL = { live: 'Live', in_build: 'In build', planned: 'Planne
 
 /**
  * MPC-11569: the built email checks that count as Live. Rule from the task: no check goes Live unless it was observed returning real data at least once.
- * Production (2026-11-07 to 2026-11-27) shows only email-provider has ever returned `found`; the other five built checks have only ever returned `clear`.
- * They stay In build until an owner probe on a real address records a `found` in docs/probe-results/, then add the id here (and to LIVE_IDS in public/footprint/index.html).
+ * Production (2026-11-07 to 2026-11-27) showed only email-provider had ever returned `found`. On 2026-12-01 a probe of the real check functions (scripts/probe-email-checks.mjs, record: docs/probe-results/mpc-11569-email.md) observed `found` for email-name, email-profile, email-libravatar and email-github-commits, each with a `clear` control.
+ * email-domain-record has not returned `found` anywhere (see the record), so it stays In build until one is recorded; then add the id here (and to EMAIL_LIVE_IDS in public/footprint/index.html).
  */
-export const EMAIL_LIVE_IDS = Object.freeze(['email-provider']);
+export const EMAIL_LIVE_IDS = Object.freeze(['email-name', 'email-provider', 'email-profile', 'email-libravatar', 'email-github-commits']);
 /** Built email checks that are not Live yet (waiting for a `found` to be observed). */
 export const EMAIL_BUILT_UNPROVEN_IDS = Object.freeze(EMAIL_SCORED_IDS.filter((id) => !EMAIL_LIVE_IDS.includes(id)));
 

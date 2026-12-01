@@ -21,6 +21,8 @@ create temp table shape_before as
          (select prosrc from pg_proc where oid = 'public.mpt_scan_is_kept(public.scans)'::regprocedure) as fn;
 \i supabase/migrations/20261129100000_mpc_11667c_removal_spine_reconcile.sql
 \i supabase/migrations/20261129100000_mpc_11667c_removal_spine_reconcile.sql
+-- 20261129100000 puts its own mpt_scan_is_kept back; 20261201140000 (MPC-11667f) is the chain's last word on it, so apply that too before comparing
+\i supabase/migrations/20261201140000_mpc_11667f_scan_hold_needs_authorisation.sql
 select pg_temp.assert((select b.cols is not distinct from
     (select string_agg(table_name || '.' || column_name || ':' || data_type || ':' || is_nullable || ':' || coalesce(column_default, '') || ':' || coalesce(generation_expression, ''), ',' order by table_name, column_name)
        from information_schema.columns where table_schema = 'public' and table_name in ('removal_tasks','removal_evidence','removal_events','removal_authorisations'))
@@ -40,6 +42,9 @@ insert into public.signals (id, scan_id, category, signal_type, severity, data_s
   ('1166c000-0000-0000-0000-0000000000b1', '1166c000-0000-0000-0000-0000000000a1', 'broker', 'synthetic', 'low', 'synthetic');
 insert into public.removal_tasks (id, user_id, signal_id, broker_name) values
   ('1166c000-0000-0000-0000-0000000000c1', '1166c000-0000-0000-0000-000000000001', '1166c000-0000-0000-0000-0000000000b1', 'Spokeo');
+-- MPC-11667f: a case holds its scan only when the person has signed an authorisation
+insert into public.removal_authorisations (user_id, case_id, jurisdiction, scope, document_sha256, signed_at)
+  select user_id, case_id, 'HK', 'removal', repeat('a', 64), now() from public.removal_tasks where id = '1166c000-0000-0000-0000-0000000000c1';
 create temp table c as select case_id from public.removal_tasks where id = '1166c000-0000-0000-0000-0000000000c1';
 grant select on c to service_role;
 
