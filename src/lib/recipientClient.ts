@@ -92,7 +92,24 @@ export function browserContext(extra: Partial<RecipientContext> = {}, key?: stri
   return { consentId, ...(real ? { scanId: getScanId() } : {}), flags: buildFlag, log: recordRecipient, ...extra };
 }
 
+/**
+ * CK-11491: pressing the button in our email is the person's own action, but it happens in their mail app, so the tab it opens has seen no click yet.
+ * Without this the page that must show "Yes, this is my email" asked for nothing until the visitor happened to click somewhere, and so showed nothing.
+ * It covers ONE call: that page's read of the person's own results, proved by the key from the email. It is not scan consent (nothing server-side may
+ * read it as such) and no other recipient, path, method or keyless call gets it. The caller must ask for it AND the request must have this exact shape.
+ */
+export const EMAIL_LINK_MARKER = "email-link:no-scan-consent";
+export function isEmailLinkRead(key: string, url: string, init: RequestInit | undefined): boolean {
+  if (key !== "scan-report" || (init?.method ?? "GET").toUpperCase() !== "GET" || init?.body) return false;
+  let u: URL;
+  try { u = new URL(url); } catch { return false; }
+  if (u.pathname !== "/api/scan/live" || ![...u.searchParams.keys()].every((k) => k === "open")) return false;
+  return /^Bearer [A-Za-z0-9._-]{20,200}$/.test(new Headers(init?.headers).get("authorization") ?? "");
+}
+
 export interface RecipientFetchOptions {
+  /** CK-11491: set only by the read behind the email button (see isEmailLinkRead, which also has to agree). */
+  emailLinkRead?: boolean;
   /** "none" only for the reads/writes of the consent store itself (the call that records the consent cannot require one). */
   consentGate?: "enforce" | "none";
   /** Tests and dependency-injected callers pass their own fetch. */
@@ -113,11 +130,9 @@ export function recipientFetch(key: string, url: string, init: RequestInit | und
   try { host = new URL(abs).hostname.toLowerCase(); } catch { /* the wrapper reports BAD_URL */ }
   // No window = a Node/SSR/test run with no page: a loopback host there is the dev server itself.
   const own = host !== "" && isOwnOrigin(host) && (typeof window === "undefined" || host === pageHost());
-  return fetchRecipient(
-    key,
-    { url: abs, init: { credentials: "same-origin", ...init }, sent },
-    browserContext({ ...(own ? { registry: withOwnHost(key, host, RECIPIENTS) } : {}), ...(opts.fetchImpl ? { fetchImpl: opts.fetchImpl } : {}), ...(opts.consentGate ? { consentGate: opts.consentGate } : {}), ...(opts.silent ? { log: undefined } : {}) }, key),
-  );
+  const ctx = browserContext({ ...(own ? { registry: withOwnHost(key, host, RECIPIENTS) } : {}), ...(opts.fetchImpl ? { fetchImpl: opts.fetchImpl } : {}), ...(opts.consentGate ? { consentGate: opts.consentGate } : {}), ...(opts.silent ? { log: undefined } : {}) }, key);
+  if (!ctx.consentId && opts.emailLinkRead && isEmailLinkRead(key, abs, init)) ctx.consentId = EMAIL_LINK_MARKER;
+  return fetchRecipient(key, { url: abs, init: { credentials: "same-origin", ...init }, sent }, ctx);
 }
 
 /** A <script> from a registered recipient. Resolves when it has loaded; rejects (never throws synchronously) if the registry refuses or the load fails. */

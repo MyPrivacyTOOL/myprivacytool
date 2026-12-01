@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import BrokerPanel from "@/components/BrokerPanel";
 import { trackReportView, trackScanComplete } from "@/lib/analytics";
 import { confirmEmailResult, fetchLive, type BrokerPanel as Panel, type LiveItem, type LiveKind, type LiveStatus } from "@/lib/liveScan";
@@ -46,6 +46,8 @@ export default function LiveScanPanel({ token, kind = "stream" }: { token: strin
   const [confirmFailed, setConfirmFailed] = useState(false);
   const [accountLink, setAccountLink] = useState<string | null>(null); // MPC-9817: one-step tick: the click also opens the free account
   const [panel, setPanel] = useState<Panel | null>(null);
+  // CK-11491: the key this page has already read with. A ref, so it outlives the polling restart after "Yes, this is my email".
+  const openedWith = useRef<string | null>(null);
 
   useEffect(() => {
     const t = window.setTimeout(() => setOpen(true), 400); // the curtain starts to move almost at once
@@ -60,15 +62,18 @@ export default function LiveScanPanel({ token, kind = "stream" }: { token: strin
       if (stopped) return;
       if (document.hidden) { timer = window.setTimeout(tick, POLL_MS); return; } // a hidden tab asks nothing
       polls++;
-      const snap = await fetchLive(token, kind);
+      const opening = kind === "verified" && openedWith.current !== token;   // true until one read succeeds: that read is "the page being opened"
+      const snap = await fetchLive(token, kind, opening);
+      if (snap && snap !== "gone") openedWith.current = token;
       if (stopped) return;
       if (snap === "gone") { setGone(true); return; }
       if (snap) {
         setItems((prev) => (snap.items.length >= prev.length ? snap.items : prev)); // never take a result away from the visitor
         if (snap.confirmRequired !== undefined) { setConfirmRequired(snap.confirmRequired); setConfirmed(snap.confirmed === true); }
         if (snap.brokerPanel) setPanel(snap.brokerPanel);
-        // CK-11491: the report page opened from the email, once the report has gone out. Both events obey the analytics consent gate.
-        if (kind === "verified" && snap.reportSent) trackReportView();
+        // CK-11491: the report page opened from the email after the report had gone out. A tab that was already open when it went out (the confirm
+        // page keeps checking for about an hour) is not a view. The event obeys the analytics consent gate.
+        if (opening && snap.reportSent) trackReportView();
         if (snap.done) {
           setDone(true);
           if (kind === "stream") trackScanComplete("scan_page");

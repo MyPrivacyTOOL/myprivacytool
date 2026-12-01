@@ -300,12 +300,17 @@ const Index = () => {
         <section className="relative h-[280px] sm:h-[350px] md:h-[500px]" aria-labelledby="hero-heading">
           <ShadowHands />
           <div className="absolute inset-0 flex flex-col items-center justify-center px-4 z-10">
-            <h1 
-              id="hero-heading"
-              className="max-w-4xl text-2xl sm:text-4xl md:text-6xl font-bold mb-4 sm:mb-6 text-center leading-tight text-foreground [text-wrap:balance]"
-            >
-              Your data is everywhere. See where.
-            </h1>
+            <div className="max-w-4xl text-center">
+              <h1 
+                id="hero-heading"
+                className="text-2xl sm:text-4xl md:text-5xl font-bold mb-2 sm:mb-4 leading-tight text-foreground [text-wrap:balance]"
+              >
+                MyPrivacyTOOL
+              </h1>
+              <p className="text-lg sm:text-2xl font-semibold text-brand mb-3 sm:mb-4">
+                See where your data lives. Take it back.
+              </p>
+            </div>
           </div>
         </section>
 
@@ -415,6 +420,37 @@ const Index = () => {
 
         {/* MPC-7446: Hong Kong visitors only; hidden until the /HongKongSpam launch flag is on */}
         <HkStopSpamCard placement="home" />
+
+        {/* Core value: 2–3 key benefits listed, condensed to ≤5 items */}
+        <section className="pb-12 px-4" aria-label="Why MyPrivacyTOOL">
+          <div className="max-w-2xl mx-auto">
+            <h2 className="text-xl sm:text-2xl font-bold text-foreground mb-6 text-center">
+              Why see your exposure now?
+            </h2>
+            <ul className="grid gap-4 sm:gap-5 text-sm sm:text-base">
+              <li className="flex gap-3">
+                <span className="text-brand font-bold">1.</span>
+                <div><strong>Know the scope.</strong> See exactly what data brokers hold about you, not guesses.</div>
+              </li>
+              <li className="flex gap-3">
+                <span className="text-brand font-bold">2.</span>
+                <div><strong>Understand the risk.</strong> Each data point explained — why it matters, who bought it, what they can do with it.</div>
+              </li>
+              <li className="flex gap-3">
+                <span className="text-brand font-bold">3.</span>
+                <div><strong>Take action.</strong> Step-by-step removal instructions for each broker, with verification.</div>
+              </li>
+              <li className="flex gap-3">
+                <span className="text-brand font-bold">4.</span>
+                <div><strong>Stay protected.</strong> Monitor for re-appearance and block new data collection.</div>
+              </li>
+              <li className="flex gap-3">
+                <span className="text-brand font-bold">5.</span>
+                <div><strong>APAC focused.</strong> Coverage of regional brokers most tools miss.</div>
+              </li>
+            </ul>
+          </div>
+        </section>
 
         {/* Footprint teaser: /footprint/ is a static page (public/footprint), so this is a plain link, not a router Link. */}
         <section className="pb-12 px-4" aria-labelledby="footprint-teaser-heading">

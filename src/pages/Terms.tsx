@@ -12,7 +12,7 @@ const Terms = () => {
               Terms of Service
             </h1>
             <p className="mb-8 text-lg text-muted-foreground">
-              Last updated: 30 September 2026
+              Last updated: 29 November 2026
             </p>
 
             <section className="mb-8">
@@ -156,7 +156,7 @@ const Terms = () => {
 
             <section className="mb-8">
               <h2 className="text-2xl font-bold text-foreground">
-                6. Subscription & Billing
+                6. Billing
               </h2>
 
               <h3 className="mt-6 text-xl font-semibold text-foreground">
@@ -168,36 +168,79 @@ const Terms = () => {
               </p>
 
               <h3 className="mt-6 text-xl font-semibold text-foreground">
-                6.2 Paid Plans (Not Yet Open)
+                6.2 Paid Removal (Not Yet Open)
               </h3>
               <p className="text-muted-foreground">
-                Paid plans are not open today. There is no billing and no
-                subscription to cancel. A free account, if you have one, can be
-                deleted at any time. When paid plans open, we
-                plan to offer Free (1 scan), Basic ($7.99 a month, 5 scans), Pro
-                ($14.99 a month, 25 scans) and Executive ($49.99 a month,
-                unlimited scans), with the full report from Basic. Prices and
-                allowances are plans, not offers, until paid plans open.
+                Paid plans are not open today. There is no billing, no payment is
+                taken and there is no subscription to cancel. A free account, if
+                you have one, can be deleted at any time. When paid removal
+                opens, you will pay per case and not by subscription. A case is
+                one request to remove your listings from broker and
+                people-search sites.
               </p>
 
               <h3 className="mt-6 text-xl font-semibold text-foreground">
-                6.3 Billing, Cancellation and Refunds
+                6.3 What You Pay and When
               </h3>
               <p className="text-muted-foreground">
-                When paid plans open, we will set out here how subscriptions are
-                billed and renewed, how to cancel, how payments are processed
-                (we expect a payment provider such as Stripe), how taxes are
-                shown and what refunds apply, and we will publish it before any
-                payment is taken. None of it applies today.
+                When paid removal opens, the price will be set out on our Pricing
+                page as a price for the first listing in a case, a price for each
+                additional listing in the same case, and a maximum for any one
+                case, with the currency. The price that applies to a case is the
+                one shown on the Pricing page when you authorise that case.
+              </p>
+              <p className="mt-4 text-muted-foreground">
+                We will charge only for a listing that is confirmed removed. A
+                listing is confirmed removed only when two independent checks,
+                the listing page and the broker&apos;s own search, both show it
+                gone. A listing that is still listed, or that we could not
+                confirm either way, is never charged. We will give you a dated
+                receipt that shows the result of each check.
               </p>
 
               <h3 className="mt-6 text-xl font-semibold text-foreground">
-                6.4 Price Changes
+                6.4 Cancellation
               </h3>
               <p className="text-muted-foreground">
-                When paid plans are open, we will give 30 days&apos; notice of
-                price changes to existing subscribers by email. Today there are
-                no subscribers and no prices are charged.
+                When paid removal opens there will be no subscription and no
+                minimum term. You will be able to cancel a case at no charge at
+                any time before we submit the first removal request for it. After
+                a request has been submitted you can ask us to stop. We will stop
+                sending further requests, and you will be charged only for
+                listings already confirmed removed.
+              </p>
+
+              <h3 className="mt-6 text-xl font-semibold text-foreground">
+                6.5 Refunds
+              </h3>
+              <p className="text-muted-foreground">
+                Because we will charge only for a confirmed removal, there is
+                nothing to refund for a listing that was not confirmed. If you
+                were charged for a listing and you tell us it is still listed, we
+                will check it again, and if it is still listed we will refund the
+                charge for that listing in full. We cannot control whether a
+                broker lists you again after a removal has been confirmed. Nothing
+                in these Terms limits any right you have under consumer law.
+              </p>
+
+              <h3 className="mt-6 text-xl font-semibold text-foreground">
+                6.6 Renewal
+              </h3>
+              <p className="text-muted-foreground">
+                Paid removal is not a subscription. There will be no recurring
+                charge and nothing is renewed. You will be charged again only if
+                you open a new case.
+              </p>
+
+              <h3 className="mt-6 text-xl font-semibold text-foreground">
+                6.7 Payment, Taxes and Price Changes
+              </h3>
+              <p className="text-muted-foreground">
+                Before any payment is taken we will say here which payment
+                provider we use and how taxes are shown. None of it applies
+                today. A change to the price applies only to cases you authorise
+                after the change; a case you have already authorised keeps the
+                price it was authorised at.
               </p>
             </section>
 

@@ -53,6 +53,19 @@ describe("legal pages: Stripe and billing are never present tense before F3 is l
     expect(t).toContain("Paid plans are not open today.");
   });
 
+  // MPC-11660: Terms section 6 carries real per-case terms (cancellation, refund, renewal), all future-tense while paid removal is not open, with no price typed in.
+  it("/terms section 6 states the per-case billing rule, cancellation, refund and renewal, in future wording and with no price", () => {
+    renderPage(<Terms />);
+    const t = (document.body.textContent ?? "").replace(/\s+/g, " ");
+    const six = t.slice(t.indexOf("6. Billing"), t.indexOf("7."));
+    expect(six).toMatch(/pay per case and not by subscription/);
+    expect(six).toMatch(/only for a listing that is confirmed removed/);
+    expect(six).toMatch(/both show it gone/);
+    expect(six).toMatch(/still listed, or that we could not confirm either way, is never charged/);
+    for (const heading of ["6.4 Cancellation", "6.5 Refunds", "6.6 Renewal"]) expect(six).toContain(heading);
+    expect(six).not.toMatch(/[$]\s?\d|HK\s?[$]|US\s?[$]/);
+  });
+
   it("/privacy does not list payment or account data as held today, and names the planned vendor as not active", () => {
     if (live) return;
     renderPage(<Privacy />);

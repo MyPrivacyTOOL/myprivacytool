@@ -2,9 +2,9 @@
 // Before: every browser key except google-stun got the fixed marker from page load, so ga4, cloudflare-web-analytics, pwned-passwords, ... passed check 4
 // with no click. Now: scan_consent / analytics_consent recipients get ONLY the real consent id; user_action / service recipients may carry the marker, but only
 // after a real (trusted) user action; pre_click recipients need nothing.
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { __resetScanConsentForTests, __seedScanConsentForTests } from "./scanConsent";
-import { USER_ACTION_MARKER, __setUserActionForTests, afterUserAction, browserContext, hasUserAction } from "./recipientClient";
+import { EMAIL_LINK_MARKER, USER_ACTION_MARKER, __setUserActionForTests, afterUserAction, browserContext, hasUserAction, isEmailLinkRead, recipientFetch } from "./recipientClient";
 
 const REAL = "22222222-2222-4222-8222-222222222222";   // what __seedScanConsentForTests stores
 
@@ -63,5 +63,48 @@ describe("user action tracking (MPC-10790)", () => {
     __setUserActionForTests(true);   // what a trusted click does
     await p;
     expect(done).toBe(true);
+  });
+});
+
+// CK-11491: the page behind the email button reads its own results before any click. That one call, and nothing else.
+describe("the email-link read (CK-11491)", () => {
+  const BASE = "https://mpt-scan-report.myprivacytool.workers.dev";
+  const AUTH = { headers: { Authorization: "Bearer 11111111-1111-4111-8111-111111111111.1799999999999.signature_x-1" } };
+  const ok = () => vi.fn(async () => new Response("{}", { status: 200 }));
+
+  it("goes without a click when asked for, with the key from the email", async () => {
+    for (const q of ["", "?open=1"]) {
+      const fetchImpl = ok();
+      await recipientFetch("scan-report", `${BASE}/api/scan/live${q}`, AUTH, [], { emailLinkRead: true, fetchImpl });
+      expect(fetchImpl, q).toHaveBeenCalledTimes(1);
+    }
+  });
+
+  it("is refused without the explicit ask, and the marker is never handed out by browserContext", async () => {
+    const fetchImpl = ok();
+    await expect(Promise.resolve().then(() => recipientFetch("scan-report", `${BASE}/api/scan/live`, AUTH, [], { fetchImpl }))).rejects.toThrow(/CONSENT_REQUIRED/);
+    expect(fetchImpl).not.toHaveBeenCalled();
+    expect(browserContext({}, "scan-report").consentId).not.toBe(EMAIL_LINK_MARKER);
+  });
+
+  it.each([
+    ["another path", `${BASE}/api/scan/confirm`, AUTH],
+    ["the report request", `${BASE}/api/scan`, AUTH],
+    ["the keyless stream view", `${BASE}/api/scan/live?t=abc`, AUTH],
+    ["an extra parameter", `${BASE}/api/scan/live?open=1&email=a`, AUTH],
+    ["a POST", `${BASE}/api/scan/live`, { ...AUTH, method: "POST" }],
+    ["no key", `${BASE}/api/scan/live`, undefined],
+    ["a malformed key", `${BASE}/api/scan/live`, { headers: { Authorization: "Bearer short" } }],
+  ])("does not widen to %s, even when asked", async (_name, url, init) => {
+    const fetchImpl = ok();
+    await expect(Promise.resolve().then(() => recipientFetch("scan-report", url, init, [], { emailLinkRead: true, fetchImpl }))).rejects.toThrow(/CONSENT_REQUIRED/);
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
+  it("is for the scan service only, and still only to its registered host", async () => {
+    for (const k of ["leads", "hubspot", "ga4", "supabase"]) expect(isEmailLinkRead(k, `${BASE}/api/scan/live`, AUTH), k).toBe(false);
+    const fetchImpl = ok();
+    await expect(Promise.resolve().then(() => recipientFetch("scan-report", "https://example.com/api/scan/live", AUTH, [], { emailLinkRead: true, fetchImpl }))).rejects.toThrow(/HOST_MISMATCH/);
+    expect(fetchImpl).not.toHaveBeenCalled();
   });
 });
