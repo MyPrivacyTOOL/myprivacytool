@@ -354,5 +354,9 @@ psql_ "$TEST_URL" -f supabase/migrations_archive/20261108160000_mpc_9824_busines
 psql_ "$TEST_URL" -f supabase/migrations_archive/20261115000000_mpc_9824_summary_member_id.sql
 psql_ "$TEST_URL" -At -f supabase/tests/mpc-9824-business-teams.test.sql
 
+# MPC-11667g: at the END on purpose: the sweep erases the person's ledger record, and the ledger schema only exists after its own stage (MPC-8737, above) has applied, rolled back and re-applied it.
+echo "== purge keeps a user with an open removal case; the sweep deletes users whose cases are all closed (MPC-11667g)"
+psql_ "$TEST_URL" -At -f supabase/tests/mpc-11667g-purge-guard-and-sweep.test.sql
+
 psql_ "$ADMIN_URL" -c "drop database if exists $TEST_DB"
 echo "OK: Supabase integration tests passed ($rows RLS rows + schema assertions)"
