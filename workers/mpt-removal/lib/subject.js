@@ -1,11 +1,15 @@
-// MPC-11671, decision 7 section 2.4: the minimum a re-check needs to recognise the person, kept ON THE CASE so the scan can purge once the case has been submitted (the database detaches the case from the scan at that point).
-// Name, city, listing URL (already a column) and a HASH of the email. Never the email, never a phone, address or scan data.
-// Migration 20261201100000_mpc_11671_case_identifiers_retention.sql adds the columns and a trigger that detaches a submitted case holding all of them.
+// MPC-11667d (owner choice 2026-12-01, "go with 1010"): the minimum a re-check keeps ON THE CASE once its scan has gone. City, a HASH of the email, and the listing URL
+// (already a column). The person's NAME is deliberately NOT stored (this replaces the MPC-11671 design, which stored subject_name).
+// Migration 20261201120000_mpc_11667d_removal_retention.sql drops subject_name, makes the signal foreign key ON DELETE SET NULL (the case survives the purge of its scan)
+// and holds a scan only before `submitted`, with a signed authorisation, for at most 30 days past its deletion time. Nothing writes these columns until the privacy owner
+// agrees (MPC-11663) and the engine's submit step exists.
 // Pure, apart from the hash, which uses Web Crypto (Workers and Node 20+).
 
 export const MAX_FIELD = 200;
-/** States from which a case has reached `submitted`. A re-filing sends the state back to submitting; the SQL guard also reads the event log for that. */
-export const SUBMITTED_OR_LATER = Object.freeze(['submitted', 'recheck_due', 'removed', 'still_listed']);
+/** States in which a case still holds its scan (migration 20261201120000: queued ... awaiting_email). From `submitted` on, the scan is released. test/retention.test.mjs diffs this against the SQL. */
+export const HOLDING_STATES = Object.freeze(['queued', 'discovering', 'found', 'submitting', 'awaiting_email']);
+/** Days past the scan's own deletion time after which no case holds it any more. Diffed against the migration. */
+export const HOLD_CAP_DAYS = 30;
 
 export class SubjectError extends Error {
   constructor(code, field) {
@@ -27,40 +31,38 @@ export async function hashEmail(email) {
 }
 
 /**
- * The removal_tasks patch that stores the identifiers. Throws SubjectError rather than store a half-filled or oversized set: the purge guard treats a case with
- * any of the three missing as one that cannot stand alone, so a partial write would only hold the scan longer, but an over-long value would fail the CHECK.
- * The raw email is hashed here and goes no further.
+ * The removal_tasks patch that stores the identifiers: city and the email hash, nothing else. Any name passed in is ignored, never stored. Throws SubjectError rather than
+ * store a half-filled or oversized set. The raw email is hashed here and goes no further.
  */
-export async function subjectPatch({ full_name, city, email }) {
-  const name = clean(full_name);
+export async function subjectPatch({ city, email }) {
   const town = clean(city);
-  if (!name) throw new SubjectError('missing', 'full_name');
   if (!town) throw new SubjectError('missing', 'city');
-  if (name.length > MAX_FIELD) throw new SubjectError('too_long', 'full_name');
   if (town.length > MAX_FIELD) throw new SubjectError('too_long', 'city');
-  return { subject_name: name, subject_city: town, subject_email_hash: await hashEmail(email) };
+  return { subject_city: town, subject_email_hash: await hashEmail(email) };
 }
 
-/** The person a re-check recognises, built from the case alone (no scan). Null if the case does not hold the identifiers yet. */
+/**
+ * The person a re-check recognises, built from the case alone (no scan). WITHOUT A NAME THIS IS ALWAYS NULL: the case holds no full_name. verify() then cannot match the person
+ * on the page or in the search, so every check that needs the person comes back `unknown` and a released case can never be confirmed `removed` (test/retention.test.mjs proves it).
+ * That is the safe direction, and a known gap: recognising the listing from the listing URL and city alone is a Worker change that is not made here.
+ */
 export function personFromCase(c) {
   const s = c?.subject;
   if (!s || !s.full_name || !s.city) return null;
   return { full_name: s.full_name, city: s.city, listing_url: c.listing_url ?? null };
 }
 
-/** True when the case holds every identifier the re-check needs plus its listing URL. Mirror of the identifier test in the trigger. */
+/** True when the case holds every identifier a re-check can still use plus its listing URL: city, the email hash and the listing URL. */
 export function hasIdentifiers(c) {
   const s = c?.subject;
-  return Boolean(s && s.full_name && s.city && s.email_hash && c.listing_url);
+  return Boolean(s && s.city && s.email_hash && c.listing_url);
 }
 
 /**
- * Mirror of the SQL trigger removal_tasks_standalone for ONE case: will the database detach it from its scan (signal_id -> null)? Only an open case that has reached
- * submitted (by state, or because the event log holds a move to submitted: pass `hasSubmittedEvent`) AND holds its identifiers. A detached case no longer holds its scan,
- * so the scan can purge; every other open case stays linked and keeps holding it. `open: false` never detaches (closing clears the identifiers instead).
- * test/retention.test.mjs keeps this and the migration in step.
+ * Mirror of the SQL guard mpt_scan_is_kept, for ONE removal case's contribution: does it hold its scan? Only while the case is open AND before `submitted` AND a signed
+ * authorisation covers it AND the scan is at most HOLD_CAP_DAYS past its own deletion time. Closed, submitted-or-later, unauthorised or past the cap: it does not.
+ * (kept_at, account_scans and accounts are separate reasons the SQL keeps, not modelled here.) test/retention.test.mjs keeps this and the migration in step.
  */
-export function detachesFromScan(c, { open = true, hasSubmittedEvent = false } = {}) {
-  if (!open) return false;
-  return hasIdentifiers(c) && (SUBMITTED_OR_LATER.includes(c.state) || hasSubmittedEvent);
+export function holdsScan(c, { open = true, authorised = false, daysPastDeletion = 0 } = {}) {
+  return Boolean(open && authorised && HOLDING_STATES.includes(c?.state) && daysPastDeletion <= HOLD_CAP_DAYS);
 }
