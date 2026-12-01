@@ -1,5 +1,5 @@
 // MPC-7556: daily delivery numbers per email type, from public.email_sends (written by the scan-report Worker from the provider's signed events). Counts only; no address.
-//   sent, delivered, bounced, bounced_hard, complained, clicked (provider click events on our tagged links; no tracking pixels, opens are not counted).
+//   sent, delivered, bounced, bounced_hard, complained, clicked (provider click events; click tracking is off since CK-11888, so this stays 0 and is not shown; no tracking pixels, opens are not counted).
 // Also a rolling 7-day window for the alert. Test sends (the owner's test mailbox) are excluded in SQL, so they never count in KPIs.
 //
 // ALERT THRESHOLDS (stated, deliberately well below the provider's own limits of about 4 percent bounces and 0.08 percent complaints):
@@ -59,6 +59,6 @@ export default {
 /** One line for the Notion daily row Notes: counts per email type. Empty when nothing was sent. */
 export function notesLine(payload) {
   const t = payload?.by_type || {};
-  const parts = Object.entries(t).map(([k, n]) => `${k} ${n.sent} sent/${n.delivered} delivered/${n.bounced} bounced/${n.complained} complained/${n.clicked} clicked`);
+  const parts = Object.entries(t).map(([k, n]) => `${k} ${n.sent} sent/${n.delivered} delivered/${n.bounced} bounced/${n.complained} complained`);   // CK-11888: no clicked count: tracking is off, and 0 would read as "nobody clicked"
   return parts.length ? `Email delivery (counts per type, sends of this HKT day, test sends excluded): ${parts.join('; ')}.` : 'Email delivery: no emails sent this day (or delivery tracking not yet recording).';
 }

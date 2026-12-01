@@ -52,7 +52,8 @@ check(out.payload.totals.sent === 0 && out.payload.alert === false, 'no emails s
 globalThis.fetch = real;
 
 // Notion daily row: counts only, honest about missing data
-check(/confirm 4 sent\/4 delivered\/0 bounced\/0 complained\/1 clicked; report 4 sent\/3 delivered\/1 bounced\/0 complained\/2 clicked/.test(notesLine({ by_type: { confirm: row('confirm', 4, 4, 0, 0, 0, 1), report: row('report', 4, 3, 1, 1, 0, 2) } })), 'Notion note line: counts per email type');
+check(/confirm 4 sent\/4 delivered\/0 bounced\/0 complained; report 4 sent\/3 delivered\/1 bounced\/0 complained\./.test(notesLine({ by_type: { confirm: row('confirm', 4, 4, 0, 0, 0, 1), report: row('report', 4, 3, 1, 1, 0, 2) } })), 'Notion note line: counts per email type');
+check(!/clicked/i.test(notesLine({ by_type: { report: row('report', 4, 3, 1, 1, 0, 0) } })), 'CK-11888: the note line shows no clicked count while click tracking is off');
 check(/no emails sent/.test(notesLine({ by_type: {} })), 'Notion note line: an empty day says so');
 const withMail = dailyProperties('2026-11-05', null, null, 'now', { by_type: { report: row('report', 4, 3, 1, 1, 0, 2) } });
 check(/Email delivery \(counts per type/.test(withMail.Notes.rich_text[0].text.content) && !/@/.test(withMail.Notes.rich_text[0].text.content), 'Notion daily row carries the email counts, no address');

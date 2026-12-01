@@ -39,7 +39,7 @@ const known = (k) => (['permanent', 'transient', 'undetermined'].includes(k) ? k
 /**
  * POST /api/resend-webhook. Answers 404 when off, 401 on a bad signature, 413 when oversized, 200 for anything verified (matched or not), 500 only on a database failure so Resend retries.
  * MPC-7556: every verified event is stored against the send (email_sends: any email type) as well as the report (scans.delivery_status, CK-8503). A hard bounce or a
- * complaint also records THE opt-out (optOutEverywhere), so that address is not emailed again by any non-transactional sender. Tagged-link clicks are counted; opens are not
+ * complaint also records THE opt-out (optOutEverywhere), so that address is not emailed again by any non-transactional sender. A click event, if one arrives, is counted (click tracking is off since CK-11888); opens are not
  * (no pixels). The address in the event is used only to write the hashed opt-out; it is never stored or logged.
  * `deps.optOut(email, source)` and `deps.pushHubspot(email)` are injected by the Worker; tests pass fakes.
  */
