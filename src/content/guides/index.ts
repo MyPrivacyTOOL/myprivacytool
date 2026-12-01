@@ -5,6 +5,7 @@ import StopSpam, * as stopSpam from "./stopSpam";
 import GithubProfile, * as githubProfile from "./githubProfile";
 import CardTestingAndMonitoring, * as cardTestingAndMonitoring from "./cardTestingAndMonitoring";
 import InsurerBreachesRthk, * as insurerBreachesRthk from "./insurerBreachesRthk";
+import OctopusAttack, * as octopusAttack from "./octopusAttack";
 
 export interface GuideSection {
   id: string;
@@ -53,5 +54,10 @@ export const guides: Record<string, Guide> = {
     Content: InsurerBreachesRthk,
     sections: insurerBreachesRthk.sections,
     faqs: insurerBreachesRthk.faqs,
+  },
+  "octopus-attack-what-happened-hong-kong-payment-cards": {
+    Content: OctopusAttack,
+    sections: octopusAttack.sections,
+    faqs: octopusAttack.faqs,
   },
 };
