@@ -39,6 +39,10 @@ select pg_temp.assert((select count(*) = 3 from information_schema.columns where
 
 -- ===== 3. fixtures: user 1 with three overdue scans (a1, a2, a3), user 2 with one (a4) =====
 insert into public.users (id, email) values ('1167100e-0000-0000-0000-000000000001', 'case.test+11671@example.test'), ('1167100e-0000-0000-0000-000000000002', 'lone.test+11671@example.test');
+-- MPC-11667f: an open case holds its scan only when the person has signed an authorisation (case_id null = covers every case of theirs), so both people sign one
+insert into public.removal_authorisations (user_id, case_id, jurisdiction, scope, document_sha256, signed_at) values
+  ('1167100e-0000-0000-0000-000000000001', null, 'HK', 'discovery, removal', repeat('c', 64), now()),
+  ('1167100e-0000-0000-0000-000000000002', null, 'HK', 'discovery, removal', repeat('d', 64), now());
 insert into public.scans (id, user_id, email_scanned, source, report_sent_at, delivery_status, delivery_status_at)
   select ('1167100e-0000-0000-0000-0000000000' || n)::uuid, u::uuid, 'scan' || n || '.test+11671@example.test', 'web_scan', now() - interval '9 days', 'delivered', now() - interval '9 days'
     from (values ('a1', '1167100e-0000-0000-0000-000000000001'), ('a2', '1167100e-0000-0000-0000-000000000001'), ('a3', '1167100e-0000-0000-0000-000000000001'), ('a4', '1167100e-0000-0000-0000-000000000002')) v(n, u);
