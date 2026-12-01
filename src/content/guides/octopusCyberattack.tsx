@@ -66,7 +66,8 @@ const Content = () => (
       </li>
       <li>
         <strong>Lost-device controls:</strong> Failed login attempts lock the wallet. Access from a lost phone can be disconnected from another device or suspended immediately.
-      </li>\n      <li>
+      </li>
+      <li>
         <strong>Official messaging:</strong> Octopus uses sender IDs #Octopus and #OctopusOTP for official SMS. The company never asks for passwords, account details or credit card info via links in texts or emails.
       </li>
     </ul>
@@ -89,11 +90,26 @@ const Content = () => (
 
     <h2 id="see-more">If you want to see more of what is out there about you</h2>
     <p>
-      MyPrivacyTOOL shows you what the internet can find out about you, including whether your name, phone number or email are on public records, in data broker lists or in breach databases. You can{\" \"}\n      <Link to={blogCtaHref(SLUG)}>run the free scan</Link>.\n    </p>
+      MyPrivacyTOOL shows you what the internet can find out about you, including whether your name, phone number or email are on public records, in data broker lists or in breach databases. You can{" "}
+      <Link to={blogCtaHref(SLUG)}>run the free scan</Link>.
+    </p>
 
     <h2 id="bottom-line">The bottom line</h2>
     <p>
-      Octopus was breached, and some customer and merchant data was exposed. But the company was clear about what was <em>not</em> taken: your wallet balance, your credit cards, your bank account. The protections built into Octopus Wallet—biometric auth, device security, lost-device controls—make it harder for anyone with stolen credentials to actually use them. Watch for phishing, review your account, use a unique password, and check your FPS links. That is sensible practice after any breach.\n    </p>
+      Octopus was breached, and some customer and merchant data was exposed. But the company was clear about what was <em>not</em> taken: your wallet balance, your credit cards, your bank account. The protections built into Octopus Wallet—biometric auth, device security, lost-device controls—make it harder for anyone with stolen credentials to actually use them. Watch for phishing, review your account, use a unique password, and check your FPS links. That is sensible practice after any breach.
+    </p>
 
     <p>
-      <em>\n        Sources: Octopus official statement, November 27, 2026; Hong Kong's Office of the Privacy Commissioner for Personal Data; Octopus app security documentation.\n      </em>\n    </p>\n    <p>\n      <em>\n        This post is for general information only. For specific advice about your Octopus account, contact Octopus at 2266 2222 or visit octopus.com.hk using official links only.\n      </em>\n    </p>\n  </>\n);\n\nexport default Content;
+      <em>
+        Sources: Octopus official statement, November 27, 2026; Hong Kong's Office of the Privacy Commissioner for Personal Data; Octopus app security documentation.
+      </em>
+    </p>
+    <p>
+      <em>
+        This post is for general information only. For specific advice about your Octopus account, contact Octopus at 2266 2222 or visit octopus.com.hk using official links only.
+      </em>
+    </p>
+  </>
+);
+
+export default Content;
