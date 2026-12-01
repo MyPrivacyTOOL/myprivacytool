@@ -132,6 +132,8 @@ echo "== removal spine: outcome vocabulary, two-signal removed, evidence referen
 psql_ "$TEST_URL" -At -f supabase/tests/mpc-11667c-removal-spine.test.sql
 echo "== retention: identifiers on the case, the scan purges once the case is submitted, the case survives it (MPC-11671, decision 7 section 2.4)"
 psql_ "$TEST_URL" -At -f supabase/tests/mpc-11671-retention-case-identifiers.test.sql
+echo "== an open case holds a free scan only with a signed authorisation (MPC-11667f)"
+psql_ "$TEST_URL" -At -f supabase/tests/mpc-11667f-scan-hold-needs-authorisation.test.sql
 echo "== plans per-case shape and the charge gate: only a two-signal removed is billable (MPC-11660)"
 psql_ "$TEST_URL" -At -f supabase/tests/mpc-11660-plans-per-case-and-charge.test.sql
 # Real concurrency: 8 separate connections try to redeem ONE link at the same moment. Exactly one may win.
