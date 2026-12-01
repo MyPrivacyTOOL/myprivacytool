@@ -1,7 +1,9 @@
 // MPC-8751: one-off setup of delivery tracking at Resend, run from the "Setup Resend delivery tracking" workflow (manual dispatch only).
 //   inspect : read-only. Lists whether the webhook exists and the domain's tracking flags. Changes nothing.
 //   apply   : creates the webhook if it does not exist (never a second one), reads its signing secret into SECRET_OUT (file, mode 0600, never printed),
-//             and sets the sending domain to click tracking ON, open tracking OFF (open tracking is a pixel; we do not use pixels).
+//             and sets the sending domain to click tracking OFF and open tracking OFF (open tracking is a pixel; we do not use pixels).
+//             CK-11888: click tracking rewrites every link in every HTML email, so private keys in our links (results, sign-in, unsubscribe,
+//             invite, keep-my-scan) went into click-tracking addresses. Resend offers no per-link or per-email opt-out. Do not switch it back on.
 //   verify  : needs RESEND_WEBHOOK_SECRET. Posts an UNSIGNED request (must be 401: endpoint on, signature enforced) and a correctly SIGNED click event
 //             for a message id that does not exist (must be 200: verified, matched to nothing, nothing stored). A click is used because it needs only the per-send
 //             function (MPC-7556); delivered/bounced/complained events also need the CK-8503 receipts function and answer 500 until that migration is applied.
@@ -68,8 +70,8 @@ export async function run(env, { fetchImpl = fetch, log = console.log, writeFile
   writeFile(env.SECRET_OUT || '.resend-webhook-secret', secret, { mode: 0o600 });
   log('signing secret written to the secret file (not printed)');
 
-  const p = await call('PATCH', `/domains/${dom.id}`, { click_tracking: true, open_tracking: false });
-  if (p.status >= 300) fail(`PATCH domain tracking answered ${p.status}`); else log('domain tracking set: click ON, open OFF');
+  const p = await call('PATCH', `/domains/${dom.id}`, { click_tracking: false, open_tracking: false });
+  if (p.status >= 300) fail(`PATCH domain tracking answered ${p.status}`); else log('domain tracking set: click OFF, open OFF');
   return out;
 }
 

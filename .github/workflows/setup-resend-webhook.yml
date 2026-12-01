@@ -1,7 +1,7 @@
 name: Setup Resend delivery tracking
 
-# MPC-8751 (MPC-7556 activation): creates the Resend webhook for delivery / bounce / complaint / click events, sets the sending domain to click tracking ON and open
-# tracking OFF, stores the webhook's signing secret on the production scan-report Worker, then proves the endpoint is on (unsigned request refused, signed test event accepted).
+# MPC-8751 (MPC-7556 activation): creates the Resend webhook for delivery / bounce / complaint / click events, sets the sending domain to click tracking OFF (CK-11888:
+# it rewrote links that carry private keys) and open tracking OFF, stores the webhook's signing secret on the production scan-report Worker, then proves the endpoint is on (unsigned request refused, signed test event accepted).
 # Manual dispatch only. Default mode "inspect" is read-only. "apply" is idempotent (an existing webhook is reused, never duplicated).
 # Needs repo secrets SCAN_REPORT_RESEND_API_KEY (a full-access key: managing webhooks and domains is refused for sending-only keys), CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID.
 # Rollback: delete the webhook in Resend (or `wrangler secret delete RESEND_WEBHOOK_SECRET` on mpt-scan-report); the endpoint then answers 404 again. No address, key or secret is printed.

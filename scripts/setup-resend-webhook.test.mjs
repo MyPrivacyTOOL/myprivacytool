@@ -4,7 +4,7 @@ import { run, EVENTS } from './setup-resend-webhook.mjs';
 import { verifyReceipt } from '../workers/scan-report/lib/receipts.js';
 
 const SECRET = `whsec_${Buffer.from('0123456789abcdef0123456789abcdef').toString('base64')}`;
-const mk = ({ hooks = [], domains = [{ id: 'd1', name: 'myprivacytool.io', click_tracking: false, open_tracking: true }], hooksStatus = 200 } = {}) => {
+const mk = ({ hooks = [], domains = [{ id: 'd1', name: 'myprivacytool.io', click_tracking: true, open_tracking: true }], hooksStatus = 200 } = {}) => {
   const calls = []; let created = 0;
   const f = async (url, init = {}) => {
     const m = init.method || 'GET'; calls.push(`${m} ${url.replace('https://api.resend.com', '')}`);
@@ -13,7 +13,8 @@ const mk = ({ hooks = [], domains = [{ id: 'd1', name: 'myprivacytool.io', click
     if (url.endsWith('/webhooks') && m === 'POST') { created++; assert.deepEqual(JSON.parse(init.body).events, EVENTS); return json(201, { id: 'w1', signing_secret: SECRET }); }
     if (url.endsWith('/webhooks/w1') || url.includes('/webhooks/w0')) return json(200, { id: 'w1', signing_secret: SECRET });
     if (url.endsWith('/domains') && m === 'GET') return json(200, { data: domains });
-    if (url.includes('/domains/d1') && m === 'PATCH') { assert.deepEqual(JSON.parse(init.body), { click_tracking: true, open_tracking: false }); return json(200, {}); }
+    // CK-11888: apply must switch click tracking OFF: tracking rewrites links that carry private keys.
+    if (url.includes('/domains/d1') && m === 'PATCH') { assert.deepEqual(JSON.parse(init.body), { click_tracking: false, open_tracking: false }); return json(200, {}); }
     if (url.includes('/api/resend-webhook')) {
       const ok = await verifyReceipt(SECRET, new Headers(init.headers), init.body);
       return { status: ok ? 200 : 401, json: async () => ({}) };
@@ -28,7 +29,8 @@ const E = (o) => ({ RESEND_API_KEY: 'k', ...o });
 { const s = mk(); const r = await run(E({ MODE: 'inspect' }), { fetchImpl: s.f, log: quiet });
   assert.ok(r.ok && s.calls.every((c) => c.startsWith('GET')), 'inspect changes nothing'); }
 { const s = mk(); let wrote = null; const r = await run(E({ MODE: 'apply', SECRET_OUT: '/x' }), { fetchImpl: s.f, log: quiet, writeFile: (p, d, o) => { wrote = { p, d, o }; } });
-  assert.ok(r.ok && s.created() === 1 && wrote.d === SECRET && wrote.o.mode === 0o600, 'apply creates the webhook once and writes the secret to a 0600 file'); }
+  assert.ok(r.ok && s.created() === 1 && wrote.d === SECRET && wrote.o.mode === 0o600, 'apply creates the webhook once and writes the secret to a 0600 file');
+  assert.ok(s.calls.includes('PATCH /domains/d1'), 'apply sets the domain tracking (checked above to be OFF)'); }
 { const s = mk({ hooks: [{ id: 'w1', endpoint: 'https://mpt-scan-report.myprivacytool.workers.dev/api/resend-webhook', events: EVENTS }] });
   const r = await run(E({ MODE: 'apply' }), { fetchImpl: s.f, log: quiet, writeFile: quiet });
   assert.ok(r.ok && s.created() === 0, 'an existing webhook is reused, never duplicated'); }
