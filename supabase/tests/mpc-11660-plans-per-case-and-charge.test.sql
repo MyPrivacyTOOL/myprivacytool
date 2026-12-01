@@ -11,6 +11,14 @@ create or replace function pg_temp.try_as(role_name text, stmt text) returns tex
        reset role; return '';
      end $$;
 
+-- ===== 0. a database with NO plans table (live, 2026-12-01): the migration creates it, seeds the four tiers and adds the per-case row =====
+drop table public.plans;
+\i supabase/migrations/20261201110000_mpc_11660_plans_per_case.sql
+select pg_temp.assert((select string_agg(slug || ':' || billing_unit || ':' || monthly_price_cents, ',' order by sort_order) from public.plans) = 'free:month:0,basic:month:799,pro:month:1499,executive:month:4999,removal:case:0',
+  'created from nothing: the four monthly tiers and the per-case row');
+select pg_temp.assert((select relrowsecurity and relforcerowsecurity from pg_class where oid = 'public.plans'::regclass), 'created from nothing: RLS enabled and forced');
+select pg_temp.assert(pg_temp.try_as('anon', $$select stripe_price_id from public.plans$$) = '42501' and pg_temp.try_as('anon', $$select slug, billing_unit, case_cap_cents from public.plans$$) = '', 'created from nothing: anon reads the public columns only');
+
 -- ===== 1. applying both again is clean =====
 create temp table plans_before as select to_jsonb(p) as r from public.plans p;
 \i supabase/migrations/20261201110000_mpc_11660_plans_per_case.sql
