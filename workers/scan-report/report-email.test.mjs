@@ -104,6 +104,17 @@ check(Object.keys(parsed).sort().join() === 'email,generated_at,report_id,schema
   const noWeb = buildReportJson({ scanId: 'x', webScan: null, web: [], emailHexes: [], score: null });
   check(noWeb.web_scan.exposure === null && !('exposure_v2_shadow' in noWeb.web_scan), 'shadow: no saved web scan => no v2 either');
 }
+// MPC-11569: exposure-tier-1 (the shared engine, owner-approved method) rides along in SHADOW only, one number per channel, never combined; v1 stays the headline.
+{
+  const w = parsed.web_scan.exposure_tier1_shadow; const e = parsed.email.exposure_tier1_shadow;
+  check(parsed.web_scan.exposure.score_version === 'exposure-v1' && w.method === 'exposure-tier-1' && w.channel === 'WEB' && w.scored === 47 && e.method === 'exposure-tier-1' && e.channel === 'EM' && e.scored === 6, 'tier1 shadow: web (47 fields) and email (6 fields) are separate channels on the shared engine; `exposure` is still v1');
+  check(w.status === 'scored' && Number.isInteger(w.score) && w.score >= 0 && w.score <= 100 && w.floor === 76 && /^\d+ of 47 fields returned$/.test(w.countText) && (w.score >= w.floor || (w.position.belowFloor === true && w.position.percent === 0)), 'tier1 shadow: web score is a whole number with the unweighted count beside it; below the 76 floor only when an always-sent field did not come back, and then it says so (belowFloor, 0%)');
+  check(e.status === 'incomplete' ? e.score === null : (Number.isInteger(e.score) && e.score >= e.floor && e.score <= 100), 'tier1 shadow: email is a real score or incomplete with null, never a made-up number');
+  check(!/exposure-tier-1|exposure_tier1|DID NOT COME BACK/i.test(real.html) && !/exposure-tier-1|exposure_tier1/i.test(real.text), 'tier1 shadow: nothing about it in the email body (html or text)');
+  const noWeb2 = buildReportJson({ scanId: 'x', webScan: null, web: [], emailHexes: [], score: null });
+  check(!('exposure_tier1_shadow' in noWeb2.web_scan) && noWeb2.email.exposure_tier1_shadow.status === 'incomplete' && noWeb2.email.exposure_tier1_shadow.score === null, 'tier1 shadow: no saved web scan => no web number; no email result => incomplete, null');
+  check(Object.keys(parsed).sort().join() === 'email,generated_at,report_id,schema_version,score,web_scan', 'tier1 shadow: top-level keys unchanged');
+}
 
 // loader (real MPC-7465 tables: web_scan_contacts links scans.id to web_scans.id)
 const sb = (byTable) => ({ select: async (path) => { const t = path.split('?')[0]; if (byTable instanceof Error) throw byTable; return byTable[t] ?? []; } });
