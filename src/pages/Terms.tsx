@@ -405,7 +405,7 @@ const Terms = () => {
                 <li>Violate any provision of these Terms</li>
                 <li>Engage in fraudulent or illegal activity</li>
                 <li>Harass or abuse other users</li>
-                <li>Fail to pay for a paid subscription</li>
+                <li>Fail to pay a charge that is due under section 6</li>
               </ul>
               <p className="mt-4 text-muted-foreground">
                 Upon termination, your right to use the Services ends immediately.
