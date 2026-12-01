@@ -72,8 +72,8 @@ jobs:
       - name: Lint test code (blocking)
         run: npm run lint:tests
       - name: Lint whole repo (informational until the existing backlog is cleared)
-        # `main` already has ~20 pre-existing lint errors in untouched source files. Reported, not blocking;
-        # new test code is held to zero errors by the step above. Remove continue-on-error once the backlog is fixed.
+        # MPC-11963: one error is left, the direct fetch in shared/signed-report/timestamp.ts (it needs a registered recipient key, MPC-9884).
+        # Reported, not blocking; new test code is held to zero errors by the step above. Making this step blocking is an owner decision.
         continue-on-error: true
         run: npm run lint
 

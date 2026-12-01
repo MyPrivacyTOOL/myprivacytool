@@ -48,7 +48,7 @@ export default function ScanResults() {
         const data = await response.json();
         
         // Transform findings from registry + scan results
-        const enrichedFindings: HexagonFinding[] = data.findings.map((f: any) => ({
+        const enrichedFindings: HexagonFinding[] = data.findings.map((f: Partial<HexagonFinding> & { risk_level?: HexagonFinding['riskLevel'] }) => ({
           id: f.id || `finding-${Math.random()}`,
           label: f.label,
           category: f.category,

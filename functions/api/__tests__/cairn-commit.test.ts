@@ -128,8 +128,8 @@ describe("API Bridge Hash Layer — cairn-commit", () => {
   });
 
   describe("onRequestPost() — POST /api/cairn/blackboard/commit", () => {
-    let mockEnv: any;
-    let mockRequest: any;
+    let mockEnv: Parameters<typeof onRequestPost>[0]["env"];
+    let mockRequest: Request;
 
     beforeEach(() => {
       mockEnv = {
