@@ -71,3 +71,10 @@ The owner asked for the three rows that sat under `web` with another channel's s
 
 ## Round 8 (2026-12-01, MPC-11725): the Channel group on the three rows
 The owner approved moving the registry Channel group to match the corrected Channel Keys: 289 to SMS / Phone Call, 328 to Social Media (IG/FB/X/TikTok), 346 to WhatsApp (it had been reverted to Web Scan in round 7). Read back: 3 of 3 at target, nothing else changed; recount rows to write 0, Breadth divergence 0. The catalogue is unchanged (it follows the Channel Key, not this field), published 650. 3 lines added to `write-log.jsonl` (round 8).
+
+## Round 9 (2026-12-01): the owner spot-check of `arrival-moved-up-review.csv`
+All 24 items were checked against the rules section 4 definitions and the approved items on the same keys. 23 hold. One changed: row 377 (LinkedIn Custom URL Cross-Platform Leakage) went from B to D. Every approved LinkedIn item is C (sign-in) or A (a comment), none is a public lookup; the row has no channel key and its same-key siblings are D, so a public LinkedIn lookup is not a baseline path. The owner approved the change. Read back: only that field changed on that row; recount rows to write 0, Breadth divergence 0.
+
+- The review list now has 23 items (A 6, B 14, C 3); row 377 is removed because it is D again.
+- Catalogue regenerated from a fresh registry pull: published 650; arrival mix A 251, B 265, C 82, D 52. A re-run changes nothing.
+- 1 line added to `write-log.jsonl` (round 9).
