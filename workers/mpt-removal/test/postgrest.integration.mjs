@@ -28,7 +28,8 @@ const psql = (sql) => execFileSync('psql', ['-X', '-q', '-v', 'ON_ERROR_STOP=1',
 const rows = (sql) => JSON.parse(psql(`select coalesce(json_agg(t), '[]'::json) from (${sql}) t`));
 
 const HOST = 'https://proj.supabase.co';
-const shim = (url, init) => fetch(String(url).replace(HOST, REST), init); // the wrapper sees a registered host; the bytes go to the local PostgREST
+// The wrapper sees a registered host; the bytes go to the local PostgREST. Supabase's gateway serves PostgREST under /rest/v1; a bare PostgREST serves tables at the root, so the prefix is dropped.
+const shim = (url, init) => fetch(String(url).replace(`${HOST}/rest/v1`, REST), init);
 const ENV = { REMOVAL_ENABLED: 'true', SUPABASE_URL: HOST, SUPABASE_SERVICE_ROLE_KEY: REST ? jwt() : 'x', RECEIPT_TOKEN_SECRET: 'integration-receipt-token-secret-0123456789', REPORT_SIGNING_KEY: randomBytes(32).toString('base64') };
 
 const C1 = '11671000-0000-0000-0000-00000000f001'; // both signals say gone
@@ -56,6 +57,11 @@ const search = async (query) => (query.includes('Joan') ? { ok: false, results: 
 const fetchPage = makeFetchPage({ browser, search });
 const ports = () => makePorts(ENV, { fetchPage, fetchImpl: shim });
 const db = () => removalDb(ENV, shim);
+
+t('PostgREST serves the removal tables at the root path (a wrong path would 404 everything below, and several checks here would pass for the wrong reason)', async () => {
+  const res = await shim(`${HOST}/rest/v1/removal_events?limit=1`, { headers: { apikey: ENV.SUPABASE_SERVICE_ROLE_KEY, Authorization: `Bearer ${ENV.SUPABASE_SERVICE_ROLE_KEY}` } });
+  assert.equal(res.status, 200);
+});
 
 t('seed two submitted cases that carry their identifiers', () => {
   seed(C1, 1, 'Jane Testperson', URL1);
@@ -136,7 +142,7 @@ t('the database, not the code, refuses a removal on one signal or a made-up outc
     { case_id: C2, check_index: 8, from_state: 'recheck_due', to_state: 'removed', outcome: 'removed', reason_code: 'page_content' },
     { case_id: C2, check_index: 9, from_state: 'recheck_due', to_state: 'recheck_due', outcome: 'gone', reason_code: null },
   ];
-  for (const row of bad) await assert.rejects(db().call('removal_events', 'POST', '', row, 'return=minimal'), (e) => e.status >= 400 && e.status < 500, JSON.stringify(row));
+  for (const row of bad) await assert.rejects(db().call('removal_events', 'POST', '', row, 'return=minimal'), (e) => e.status === 400, JSON.stringify(row)); // 400 = a CHECK constraint refused it (not a 404 for a wrong path)
   assert.equal(rows(`select 1 from public.removal_events where case_id = '${C2}' and check_index in (8, 9)`).length, 0);
 });
 
