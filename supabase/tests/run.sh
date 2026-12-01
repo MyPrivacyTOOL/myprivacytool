@@ -360,5 +360,7 @@ psql_ "$TEST_URL" -At -f supabase/tests/mpc-9824-business-teams.test.sql
 echo "== purge keeps a user with an open removal case; the sweep deletes users whose cases are all closed (MPC-11667g)"
 psql_ "$TEST_URL" -At -f supabase/tests/mpc-11667g-purge-guard-and-sweep.test.sql
 
-psql_ "$ADMIN_URL" -c "drop database if exists $TEST_DB"
+
+# KEEP_TEST_DB=1 leaves the finished database in place (the removal-postgrest workflow starts a real PostgREST on it). Unset, nothing changes: it is dropped as before.
+if [ -z "${KEEP_TEST_DB:-}" ]; then psql_ "$ADMIN_URL" -c "drop database if exists $TEST_DB"; fi
 echo "OK: Supabase integration tests passed ($rows RLS rows + schema assertions)"

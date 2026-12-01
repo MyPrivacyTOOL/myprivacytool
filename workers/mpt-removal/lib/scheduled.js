@@ -9,6 +9,13 @@ import { removalEnabled } from './flag.js';
 import { runDueRechecksIfEnabled } from './recheck.js';
 import { makePorts } from './db.js';
 import { runEvidenceCleanup } from './evidenceCleanup.js';
+import { RECIPES } from '../recipes/index.js';
+
+/**
+ * One run never checks more cases than the slowest recipe's per-hour rate limit allows (recipes declare it; spokeo is 6). The cron runs hourly, so the day's
+ * capacity is 24 times that, and no broker is asked for more than its declared rate in an hour. Oldest due cases go first.
+ */
+export const maxCasesPerRun = (recipes = RECIPES) => Math.min(...Object.values(recipes).map((r) => r.rateLimitPerHour));
 
 export async function runScheduled(env, { now = new Date(), fetchPage, fetchImpl, limit = 20 } = {}) {
   if (!removalEnabled(env)) return { ran: false, reason: 'disabled' };
@@ -18,7 +25,7 @@ export async function runScheduled(env, { now = new Date(), fetchPage, fetchImpl
   const cleanup = await runEvidenceCleanup(env, { now: now.getTime(), fetchImpl });
   const extra = cleanup ? { cleanup } : {};
   if (typeof fetchPage !== 'function') return { ran: false, reason: 'no_page_fetcher', ...extra };
-  const s = await runDueRechecksIfEnabled(env, { now, ports: makePorts(env, { fetchPage, fetchImpl }), limit });
+  const s = await runDueRechecksIfEnabled(env, { now, ports: makePorts(env, { fetchPage, fetchImpl }), limit: Math.min(limit, maxCasesPerRun()) });
   return {
     ran: true,
     examined: s.examined, checked: s.checked, resumed: s.resumed, skipped_disabled: s.skipped_disabled, errors: s.errors,
