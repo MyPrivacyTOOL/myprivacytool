@@ -61,6 +61,15 @@ describe("RestCaseStore", () => {
     const patch = JSON.parse(calls[1].init.body as string);
     expect(Object.keys(patch).sort()).toEqual(["state", "updated_at"]);
   });
+  it("writes the triage columns (metadata only) and reads them back; an unset triage stays undefined (MPC-9783)", async () => {
+    const trow = { ...row, triage_category: "data_request", triage_kind: "data_request", triage_queue: "priority", triage_urgency: "high", triage_owner: "chris", triage_at: "2026-11-07T00:00:00Z" };
+    const { store, calls } = fake(() => ({ body: [trow] }));
+    const u = await store.updateCase("c1", { triageCategory: "data_request", triageKind: "data_request", triageQueue: "priority", triageUrgency: "high", triageOwner: "chris", triageAt: "2026-11-07T00:00:00Z", text: "never stored" } as never, "n");
+    const patch = JSON.parse(calls[0].init.body as string);
+    expect(Object.keys(patch).sort()).toEqual(["triage_at", "triage_category", "triage_kind", "triage_owner", "triage_queue", "triage_urgency", "updated_at"]);
+    expect(u.triageCategory).toBe("data_request"); expect(u.triageQueue).toBe("priority"); expect(u.triageOwner).toBe("chris");
+    expect((await fake(() => ({ body: [row] })).store.getCase("c1"))?.triageCategory).toBeUndefined();
+  });
   it("end to end with the service: a failing store write yields no reference and no reply", async () => {
     const { store } = fake(() => ({ status: 503 }));
     const sent: string[] = [];
