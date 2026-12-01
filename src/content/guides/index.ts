@@ -5,7 +5,6 @@ import StopSpam, * as stopSpam from "./stopSpam";
 import GithubProfile, * as githubProfile from "./githubProfile";
 import CardTestingAndMonitoring, * as cardTestingAndMonitoring from "./cardTestingAndMonitoring";
 import InsurerBreachesRthk, * as insurerBreachesRthk from "./insurerBreachesRthk";
-import OctopusCyberattack, * as octopusCyberattack from "./octopusCyberattack";
 
 export interface GuideSection {
   id: string;
@@ -54,10 +53,5 @@ export const guides: Record<string, Guide> = {
     Content: InsurerBreachesRthk,
     sections: insurerBreachesRthk.sections,
     faqs: insurerBreachesRthk.faqs,
-  },
-  "octopus-cyberattack-november-2026-what-happened-what-stayed-safe": {
-    Content: OctopusCyberattack,
-    sections: octopusCyberattack.sections,
-    faqs: octopusCyberattack.faqs,
   },
 };
