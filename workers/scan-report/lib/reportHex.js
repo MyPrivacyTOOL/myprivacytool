@@ -6,6 +6,9 @@ import HEX, { EMAIL } from './hexagons.generated.js';
 import { computeExposure } from '../../../shared/hexagon-registry/score.js';
 // MPC-11569: exposure-v2, in SHADOW only (see webExposureV2 below). Never the headline.
 import { computeExposureV2, totalForV2 } from '../../../shared/hexagon-registry/scoreV2.js';
+// MPC-11569: the owner-approved method (exposure-tier-1, shared/exposure), web and email as separate channels, also in SHADOW only (see exposureTier1Web / exposureTier1Email).
+import { scoreWeb } from '../../../shared/exposure/channels/web.js';
+import { scoreEmail } from '../../../shared/exposure/channels/email.js';
 // MPC-7561: each approved hexagon has its own guide page; the rest fall back to the generic guide below.
 import { hasGuide, guidePath } from '../../../shared/hexagon-registry/guides.js';
 
@@ -160,13 +163,19 @@ export const webExposure = (web) => ({ ...computeExposure(web.map((h) => ({ id: 
 // user's own JSON file, never in the email body, the page or a baseline, and `exposure` above stays the headline. Z = 60 because a report is prepared for an
 // address (totalForV2). email-breaches is rejected as not_built inside computeExposureV2. No method_url: no page describes v2 yet.
 export const webExposureV2 = (web, emailHexes) => computeExposureV2([...web, ...(emailHexes ?? [])].map((h) => ({ id: h.id, status: h.status })), { final: true, total: totalForV2(true) });
+// MPC-11569: the shared-engine score (exposure-tier-1: risk-tier weights, fixed denominator, 'n of N fields returned', position in the range you can change, no bands) computed
+// from the SAME saved statuses, one number per channel and never combined (rules page, within-channel only). SHADOW: a field in the user's own JSON file only, never in the email body,
+// the page or a baseline; `exposure` (v1) stays the headline and `exposure_v2_shadow` above is the older, non-compliant method kept for the data already emitted. A scan where nothing
+// produced a result, or an email report where a check could not run, is reported as status 'incomplete' with score null: never a made-up number.
+export const exposureTier1Web = (web) => scoreWeb(web.map((h) => ({ id: h.id, status: h.status })));
+export const exposureTier1Email = (emailHexes) => scoreEmail((emailHexes ?? []).map((h) => ({ id: h.id, status: h.status })));
 export function buildReportJson({ scanId, webScan, web, emailHexes, score, generatedAt = new Date().toISOString() }) {
   return {
     schema_version: REPORT_JSON_VERSION,
     generated_at: generatedAt,
     report_id: scanId || null,
-    web_scan: webScan ? { saved: true, id: webScan.id ?? null, created_at: webScan.created_at ?? null, summary: tally(web), exposure: webExposure(web), exposure_v2_shadow: webExposureV2(web, emailHexes), hexagons: web.map(outHex) } : { saved: false, id: null, created_at: null, summary: null, exposure: null, hexagons: [] },
-    email: { summary: tally(emailHexes), hexagons: emailHexes.map(outHex) },
+    web_scan: webScan ? { saved: true, id: webScan.id ?? null, created_at: webScan.created_at ?? null, summary: tally(web), exposure: webExposure(web), exposure_v2_shadow: webExposureV2(web, emailHexes), exposure_tier1_shadow: exposureTier1Web(web), hexagons: web.map(outHex) } : { saved: false, id: null, created_at: null, summary: null, exposure: null, hexagons: [] },
+    email: { summary: tally(emailHexes), exposure_tier1_shadow: exposureTier1Email(emailHexes), hexagons: emailHexes.map(outHex) },
     score: score ?? null,
   };
 }

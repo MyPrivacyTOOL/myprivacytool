@@ -21,11 +21,18 @@ Every "Your privacy report" email carries one file, `my-privacy-scan-<report id>
       "excluded_categories": [], "rejected": [], "warnings": [],
       "method_url": "https://myprivacytool.io/how-we-calculate-your-score"
     },
-    "exposure_v2_shadow": {            // MPC-11569: SHADOW. exposure-v2 computed from the same saved statuses (web + the built email checks), for comparison with `exposure`. NOT the headline, not shown in the email or on the page. Same shape as `exposure`, no method_url; null when saved is false.
+    "exposure_v2_shadow": {            // MPC-11569: SHADOW, SUPERSEDED (category-weighted, does not follow the owner's scoring rules; kept so data already emitted is not reinterpreted). exposure-v2 computed from the same saved statuses (web + the built email checks), for comparison with `exposure`. NOT the headline, not shown in the email or on the page. Same shape as `exposure`, no method_url; null when saved is false.
       "score_version": "exposure-v2", "status": "scored|no_checked_items", "provisional": false,
       "score": 49, "band": "medium",
       "coverage": { "checked": 15, "total": 60, "percent": 25 },   // total 60 = 54 web + 6 built email checks; email-breaches is never counted (rejected: not_built)
       "counts": { }, "categories": { /* the nine v1 categories plus email */ }, "excluded_categories": [], "rejected": [ { "id": "email-breaches", "reason": "not_built" } ], "warnings": []
+    },
+    "exposure_tier1_shadow": {         // MPC-11569: SHADOW. The owner-approved shared method (exposure-tier-1, shared/exposure), WEB channel only, from the same saved statuses. NOT the headline, not in the email or on the page. Absent when saved is false.
+      "method": "exposure-tier-1", "channel": "WEB", "scopeVersion": "web-scope-1",
+      "status": "scored|incomplete", "score": 91,            // whole number, null when incomplete; fixed denominator (risk-tier weights), a field that did not come back stays in at 0
+      "scored": 47, "returned": 44, "countText": "44 of 47 fields returned",   // the unweighted count, always beside the score
+      "floor": 76, "position": { "percent": 63, "belowFloor": false, "floor": 76, "range": 24 },   // position in the range you can change; belowFloor true (0%) when an always-sent field did not come back. No band is ever returned.
+      "bar": { }, "fixes": [ ], "recoverable": { }, "unobserved": [], "ignored": [], "rejected": []
     },
     "hexagons": [
       {
@@ -41,6 +48,9 @@ Every "Your privacy report" email carries one file, `my-privacy-scan-<report id>
   },
   "email": {
     "summary": { "found": 0, "clear": 0, "not_checked": 0, "total": 4 },
+    "exposure_tier1_shadow": {         // MPC-11569: SHADOW. The same shared method, EMAIL channel (6 built checks, floor 40), its own number, never added to the web one. status "incomplete" with score null when a check could not run (not observed).
+      "method": "exposure-tier-1", "channel": "EM", "scopeVersion": "email-scope-1", "status": "scored|incomplete", "score": null, "scored": 6, "countText": null, "floor": 40
+    },
     "hexagons": [ /* same hexagon shape: email-breaches, email-name, email-provider, email-profile */ ]
   },
   "score": { "value": 90, "risk_level": "low", "partial": true }   // null when nothing was scored. NOT the web exposure score: the email-footprint "privacy health" score, where HIGHER IS SAFER
