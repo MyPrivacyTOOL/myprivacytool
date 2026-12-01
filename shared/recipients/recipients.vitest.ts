@@ -52,7 +52,7 @@ describe("seed (MPC-9883, design 1.5)", () => {
     const planned = registry.recipients.filter((r) => r.planned);
     expect(planned).toHaveLength(9);
     expect(planned.every((r) => !r.enabled)).toBe(true);
-    expect(registry.recipients).toHaveLength(65);   // MPC-10790: +supabase-signups (the sign-up forms' own entry, split from supabase); MPC-11670: +serpapi-discovery (switched OFF)
+    expect(registry.recipients).toHaveLength(66);   // MPC-10790: +supabase-signups (the sign-up forms' own entry, split from supabase); MPC-11670: +serpapi-discovery and +broker-listing-page (both switched OFF)
   });
   it("validates cleanly, and every live key from design 1.5 is present", () => {
     expect(validateRegistry(data)).toEqual([]);
