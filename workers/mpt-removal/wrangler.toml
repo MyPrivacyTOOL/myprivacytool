@@ -10,15 +10,16 @@ workers_dev = false
 enabled = true
 
 # MPC-11671: the hourly re-check. Checks are scheduled at T+14, T+30 and monthly, but a run never checks more cases than the slowest recipe's per-hour rate limit (lib/scheduled.js), so it runs every hour; minute 17 on purpose (not on the hour). Inert today: the Worker is
-# not deployed, REMOVAL_ENABLED is "false", and no page fetcher exists (lib/scheduled.js). SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY are secrets set at deploy, not here.
+# REMOVAL_ENABLED is "true" but no page fetcher exists (lib/scheduled.js). SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY are secrets set at deploy, not here.
 [triggers]
 crons = ["17 * * * *"]
 
 [vars]
-# MPC-11667c: the removal engine switch, a plain binding like SCAN_ALLOWANCE_ENABLED (lib/flag.js). Only the exact string "true" is on. OFF here, which is production;
-# staging sets "true" in its own deploy config (not in this repo). Read by lib/scheduled.js (the cron): with "false" the run does nothing. The engine is not wired to the queue or the mailbox
-# (only the MPC-11666 smoke handlers are), and there is no route.
-REMOVAL_ENABLED = "false"
+# MPC-11667c: the removal engine switch, a plain binding like SCAN_ALLOWANCE_ENABLED (lib/flag.js). Only the exact string "true" is on.
+# ON since 2026-12-01, switched on by Chris's instruction (MPC-11671). On its own it changes nothing observable: the cron (lib/scheduled.js) also needs SUPABASE_URL and
+# SUPABASE_SERVICE_ROLE_KEY (secrets, set by hand) AND a page fetcher, and index.js passes none yet, so it still returns { ran: false } and touches nothing; the receipt
+# page (lib/receiptRoute.js) also needs its four secrets and a per-receipt token. To switch it off again, set "false" here and deploy; every check above re-closes.
+REMOVAL_ENABLED = "true"
 
 # MPC-11666 follow-up: the evidence reconciler (lib/evidenceCleanup.js) lists R2 objects whose case no longer exists. It runs in the cron only with the EVIDENCE binding and REMOVAL_ENABLED "true", and is a DRY RUN
 # (counts only) unless this is the exact string "true". Chris sets "true" after reading one dry-run result.

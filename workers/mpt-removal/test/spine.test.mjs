@@ -65,11 +65,11 @@ test('the migration sorts AFTER every migration it depends on (the one that adds
   assert.equal(new Set(versions).size, versions.length, 'no two migration files share a version');
 });
 
-test('the migration is later than the last known version, ends with its rollback, and the flag is off in wrangler.toml', () => {
+test('the migration is later than the last known version, ends with its rollback, and the flag is ON in wrangler.toml (switched on by Chris, 2026-12-01; flip it back here and in the file together)', () => {
   assert.ok(Number(SPINE_FILE.slice(0, 14)) > 20261128051500);
   const tail = SPINE.trimEnd().split('\n').slice(-12).join('\n');
   assert.match(tail, /-- ROLLBACK/);
-  assert.match(readFileSync(fileURLToPath(new URL('../wrangler.toml', import.meta.url)), 'utf8'), /^REMOVAL_ENABLED = "false"/m);
+  assert.match(readFileSync(fileURLToPath(new URL('../wrangler.toml', import.meta.url)), 'utf8'), /^REMOVAL_ENABLED = "true"/m);
 });
 
 // ---------- billable: only a two-signal removed ----------

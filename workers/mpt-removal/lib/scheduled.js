@@ -1,5 +1,5 @@
 // MPC-11671: what the Worker's cron does. The run starts only when ALL of these hold, checked in this order, and otherwise does nothing and says why:
-//   1. REMOVAL_ENABLED is the exact string "true" (lib/flag.js). wrangler.toml sets "false", so production is off.
+//   1. REMOVAL_ENABLED is the exact string "true" (lib/flag.js). wrangler.toml sets "true" since 2026-12-01; the checks below are what keep a run from starting.
 //   2. SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are set (secrets; creating them is a held step, nothing here sets them).
 //   3. A page fetcher was supplied. The browser layer (MPC-11665 spike, MPC-11666 Browser Run) is not built, so today none is. This matters: without a fetcher every check
 //      would be recorded as `unknown`, and three in a row send a real case to human_required. A missing fetcher must mean "no run", never "failed checks".
