@@ -18,6 +18,7 @@ Done (mechanical, asserted in `workers/social-listeners/exposure-report.vitest.t
 - The swarm run on this copy. No swarm was run in this session.
 - The **real-people check**. It needs real people and is Chris's. Nothing here claims it happened.
 - Status 2026-11-30: the owner approved the flag flip and the web wording in the session chat. The real-people check is still not recorded as done, so the flip goes ahead without it, on the owner's approval. It reaches allow-listed test accounts only.
+- Status 2026-12-01: the owner then decided to switch real users on (`TELEGRAM_SCAN_SCOPE="all"`, see `docs/telegram-rollout-gates.md`), so the exposure text also reaches real senders from that merge.
 
 ## 2. What users will see (rendered by the real code)
 

@@ -60,8 +60,8 @@ EMAIL_GUESS_ENABLED = "true"
 GA4_SERVER_EVENTS_ENABLED = "true"
 GA4_DEBUG_MODE = "true"
 # MPC-7891 baseline scan (the first risk number): moved here on 2026-10-29 at the owner's instruction so a deploy does not wipe it (the flags workflow value is dropped
-# by the next deploy). Only acts for senders in PROBE_TELEGRAM_IDS (allow-listed test accounts) unless TELEGRAM_SCAN_SCOPE="all" (NOT set; do not set it before the
-# rehearsal and wording approval, see docs/core-brain-game-flow.md). Rollback: set "off" (or delete this line) and deploy.
+# by the next deploy). Only acts for senders in PROBE_TELEGRAM_IDS (allow-listed test accounts) unless TELEGRAM_SCAN_SCOPE="all" (set below on 2026-12-01 by the owner;
+# see docs/telegram-rollout-gates.md). Rollback: set "off" (or delete this line) and deploy.
 TELEGRAM_BASELINE_SCAN = "on"
 # MPC-7893: kept here so a deploy does not wipe it (the flags workflow sets it, the next deploy dropped other workflow-set flags). Only acts for senders in
 # PROBE_TELEGRAM_IDS, and the link only works while the Pages variable DASHBOARD_ENABLED=1. Rollback: set "off" (or delete this line) and deploy.
@@ -70,8 +70,12 @@ TELEGRAM_DASHBOARD_LINKS = "on"
 # Only acts for senders in PROBE_TELEGRAM_IDS (allow-listed test accounts) whose stored consent is confirmed; needs the fix_wizard_items table. Rollback: set "off" (or delete this line) and deploy.
 TELEGRAM_FIX_WIZARD = "on"
 # MPC-11622: show the tier-weighted exposure score (exposure-tier-1) in the Telegram baseline report, plus the Changes line in the re-scan message. Owner approved the flip 2026-11-30.
-# Only acts for senders in PROBE_TELEGRAM_IDS (allow-listed test accounts) unless TELEGRAM_SCAN_SCOPE="all" (NOT set). report.exposure is stored either way. Rollback: delete this line (or set "off") and deploy.
+# Only acts for senders in PROBE_TELEGRAM_IDS (allow-listed test accounts) unless TELEGRAM_SCAN_SCOPE="all" (set below). report.exposure is stored either way. Rollback: delete this line (or set "off") and deploy.
 TELEGRAM_EXPOSURE_DISPLAY = "on"
+# MPC-11622 / MPC-7894 real-user release. The owner decided on 2026-12-01 ("switch on") that ANY private, non-bot Telegram sender can use the baseline scan and /fix, not only the allow-listed
+# test accounts. DEEP and the dashboard link stay allow-list only. Gates 1 (legal review) and 2 (deletion test on a real account) were NOT recorded as done when this was decided: see
+# docs/telegram-rollout-gates.md. Retention is 90 days and a user can send STOP to delete their data. Rollback: delete this line and deploy (rows already stored keep their 90-day expiry or go on STOP).
+TELEGRAM_SCAN_SCOPE = "all"
 # CK-8502 (owner decision D1, 2026-10-28; legal/wording/retention approved by the owner; migration 20261028110000 applied): records the Telegram hexagon values of every
 # private, non-bot message (name, @username, language, time, message text) as one social_events row, adds the approved disclosure sentence to replies, and lets STOP erase
 # for ANY private sender. Kept here so a deploy does not wipe it. Rollback: set "off" (or delete this line) and deploy; stored rows go with the contact (STOP, or mpt_erase_social_contact).
