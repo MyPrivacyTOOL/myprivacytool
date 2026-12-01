@@ -130,6 +130,8 @@ echo "== removal evidence and event keys: a row that says why it has no stored c
 psql_ "$TEST_URL" -At -f supabase/tests/mpc-11671-removal-evidence-event-keys.test.sql
 echo "== removal spine: outcome vocabulary, two-signal removed, evidence reference, capped retention (MPC-11667c)"
 psql_ "$TEST_URL" -At -f supabase/tests/mpc-11667c-removal-spine.test.sql
+echo "== removal retention: hold a scan only before submission, only with an authorisation, capped at 30 days; the case survives the purge (MPC-11667d)"
+psql_ "$TEST_URL" -At -f supabase/tests/mpc-11667d-removal-retention.test.sql
 # Real concurrency: 8 separate connections try to redeem ONE link at the same moment. Exactly one may win.
 psql_ "$TEST_URL" -c "insert into public.profile_snapshots (id, sender_id, update_id, status, scan_version, risk_version, consent, get_chat, photos, expires_at) values ('00000000-0000-0000-0000-0000000000c1', '333', 1, 'complete', 'telegram-baseline-1', 'risk-count-1', '{}', '{}', '{}', now() + interval '90 days')" \
   -c "insert into public.dashboard_links (token_hash, sender_id, snapshot_id, expires_at) values (repeat('e',64), '333', '00000000-0000-0000-0000-0000000000c1', now() + interval '15 minutes')"
