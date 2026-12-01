@@ -30,6 +30,8 @@ export type BrokerRow = {
 export type BrokerPanel = { pending: boolean; pasteAvailable: boolean; intro: string; rows: BrokerRow[]; others: BrokerRow[]; regionNote: string; coverageNote: string; upgrade: string };
 export type LiveSnapshot = {
   items: LiveItem[]; done: boolean; reportSent: boolean; verified: boolean;
+  /** CK-11643: how many checks the server runs, for the progress bar. */
+  expected?: number;
   /** MPC-9813: present only while the email-confirm gate is on. */
   confirmRequired?: boolean; confirmed?: boolean; listings?: LiveListings;
   /** MPC-9814: the broker section of every scan's result. */
@@ -50,7 +52,7 @@ export async function fetchLive(token: string, kind: LiveKind = "stream", openin
       : await recipientFetch("scan-report", `${base}/api/scan/live?t=${encodeURIComponent(token)}`, undefined, []);
     if (res.status === 401 || res.status === 403 || res.status === 503) return "gone";
     if (!res.ok) return null;
-    const b = (await res.json()) as { items?: unknown; done?: unknown; report_sent?: unknown; verified?: unknown; confirm_required?: unknown; confirmed?: unknown; listings?: unknown; broker_panel?: unknown };
+    const b = (await res.json()) as { items?: unknown; expected?: unknown; done?: unknown; report_sent?: unknown; verified?: unknown; confirm_required?: unknown; confirmed?: unknown; listings?: unknown; broker_panel?: unknown };
     const items = Array.isArray(b.items)
       ? b.items.flatMap((i: Partial<LiveItem>) =>
           typeof i?.id === "string" && typeof i?.label === "string" && (i.status === "found" || i.status === "clear" || i.status === "not_checked")
@@ -60,6 +62,7 @@ export async function fetchLive(token: string, kind: LiveKind = "stream", openin
       : [];
     return {
       items, done: b.done === true, reportSent: b.report_sent === true, verified: b.verified === true,
+      ...(typeof b.expected === "number" && Number.isInteger(b.expected) && b.expected > 0 && b.expected <= 100 ? { expected: b.expected } : {}),
       ...(typeof b.confirm_required === "boolean" ? { confirmRequired: b.confirm_required, confirmed: b.confirmed === true } : {}),
       ...(readListings(b.listings) ? { listings: readListings(b.listings)! } : {}),
       ...(readBrokerPanel(b.broker_panel) ? { brokerPanel: readBrokerPanel(b.broker_panel)! } : {}),
