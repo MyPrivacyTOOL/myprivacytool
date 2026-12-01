@@ -130,6 +130,8 @@ echo "== removal evidence and event keys: a row that says why it has no stored c
 psql_ "$TEST_URL" -At -f supabase/tests/mpc-11671-removal-evidence-event-keys.test.sql
 echo "== removal spine: outcome vocabulary, two-signal removed, evidence reference, capped retention (MPC-11667c)"
 psql_ "$TEST_URL" -At -f supabase/tests/mpc-11667c-removal-spine.test.sql
+echo "== retention: identifiers on the case, the scan purges once the case is submitted, the case survives it (MPC-11671, decision 7 section 2.4)"
+psql_ "$TEST_URL" -At -f supabase/tests/mpc-11671-retention-case-identifiers.test.sql
 echo "== plans per-case shape and the charge gate: only a two-signal removed is billable (MPC-11660)"
 psql_ "$TEST_URL" -At -f supabase/tests/mpc-11660-plans-per-case-and-charge.test.sql
 # Real concurrency: 8 separate connections try to redeem ONE link at the same moment. Exactly one may win.

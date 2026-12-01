@@ -1,5 +1,5 @@
 -- MPC-11660: the billing rule, enforced in the database where an amount is computed, not only in copy. ADDITIVE (two new functions); create or replace, so applying it twice is clean.
--- DRAFT: written for review; applied by manual dispatch only, after 20261201010000_mpc_11660_plans_per_case.sql and after 20261129100000_mpc_11667c_removal_spine_reconcile.sql (it reads removal_events.billable).
+-- DRAFT: written for review; applied by manual dispatch only, after 20261201110000_mpc_11660_plans_per_case.sql and after 20261129100000_mpc_11667c_removal_spine_reconcile.sql (it reads removal_events.billable).
 --
 -- The rule (sector page section 9): only a two-signal `removed` is billable. `unconfirmed` and `unknown` never charge.
 --
