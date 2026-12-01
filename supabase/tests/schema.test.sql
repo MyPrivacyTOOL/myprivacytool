@@ -747,7 +747,7 @@ reset role;
 
 -- ===== MPC-7502: plans (pricing source of truth) =====
 select pg_temp.assert((select relforcerowsecurity and relrowsecurity from pg_class where oid = 'public.plans'::regclass), 'plans: RLS enabled and forced');
-select pg_temp.assert((select count(*) = 4 and string_agg(slug || ':' || monthly_price_cents, ',' order by sort_order) = 'free:0,basic:799,pro:1499,executive:4999' from public.plans), 'plans: seeded with the four approved tiers and prices');
+select pg_temp.assert((select count(*) = 5 and string_agg(slug || ':' || monthly_price_cents, ',' order by sort_order) = 'free:0,basic:799,pro:1499,executive:4999,removal:0' from public.plans), 'plans: seeded with the four approved tiers and prices, plus the per-case removal row (MPC-11660)');
 select pg_temp.assert(pg_temp.try_as('anon', $$select slug, name, monthly_price_cents, scans_label, sort_order from public.plans$$) = '', 'plans: anon can read the public columns');
 select pg_temp.assert(pg_temp.try_as('anon', $$select stripe_price_id from public.plans$$) = '42501', 'plans: anon cannot read stripe_price_id');
 select pg_temp.assert(pg_temp.try_as('anon', $$select * from public.plans$$) = '42501', 'plans: anon select * is denied (stripe_price_id is not granted)');
@@ -757,7 +757,7 @@ set local role service_role;
 update public.plans set active = false where slug = 'executive';
 reset role;
 set local role anon;
-select pg_temp.assert((select count(*) from public.plans) = 3, 'plans: anon sees active plans only');
+select pg_temp.assert((select count(*) from public.plans) = 4, 'plans: anon sees active plans only');
 reset role;
 select pg_temp.assert(pg_temp.try_as('service_role', $$insert into public.plans (slug, name, monthly_price_cents, scans_label, sort_order) values ('Bad Slug','X',1,'x',98)$$) = '23514', 'plans: slug must be a lower-case slug');
 select pg_temp.assert(pg_temp.try_as('service_role', $$insert into public.plans (slug, name, monthly_price_cents, scans_label, sort_order) values ('neg','X',-1,'x',97)$$) = '23514', 'plans: price cannot be negative');

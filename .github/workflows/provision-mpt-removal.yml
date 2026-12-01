@@ -1,0 +1,69 @@
+name: Provision mpt-removal Cloudflare resources
+
+# MPC-11670 / MPC-11666: MANUAL ONLY, and it creates nothing unless you ask it to. It prepares what workers/mpt-removal/wrangler.toml binds:
+#   R2 bucket  mpt-removal-evidence      (binding EVIDENCE)
+#   Queue      removal-jobs              (binding REMOVAL_QUEUE)
+# The Email Routing alias (removals-<token>@myprivacytool.io) is NOT created here: its token is a secret chosen by Chris and kept out of the repo, so that stays a
+# dashboard step (Email -> Email Routing -> custom address -> Send to a Worker -> mpt-removal).
+#
+# Run it from Actions. mode=check (the default) only LISTS the account's R2 buckets and queues, so you can see the token works and what already exists, and creates nothing.
+# mode=create (with confirm=PROVISION) creates the two resources that are missing. R2 and Queues may have costs on the Cloudflare plan: check the plan's free allowance in
+# the dashboard first. This workflow cannot see or change billing, and it does not deploy the Worker (that is deploy-mpt-removal.yml).
+# Needs repo secrets CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID with R2 and Queues edit permission. Nothing secret is printed.
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'check = list only (default). create = create the missing bucket and queue.'
+        required: true
+        default: 'check'
+        type: choice
+        options: [check, create]
+      confirm:
+        description: 'Type PROVISION to allow mode=create (ignored for check)'
+        required: false
+
+concurrency:
+  group: provision-mpt-removal
+  cancel-in-progress: false
+
+jobs:
+  provision:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Pre-checks (token and account present)
+        run: node scripts/ci/check-env.mjs --require CLOUDFLARE_API_TOKEN,CLOUDFLARE_ACCOUNT_ID
+      - name: Refuse create without the confirmation word
+        if: ${{ inputs.mode == 'create' && inputs.confirm != 'PROVISION' }}
+        run: |
+          echo "::error::mode=create needs confirm=PROVISION"
+          exit 1
+      - name: List existing R2 buckets and queues (read only)
+        run: |
+          npx --yes wrangler@3 r2 bucket list || echo "::warning::could not list R2 buckets (token permission, or R2 not enabled on the account)"
+          npx --yes wrangler@3 queues list || echo "::warning::could not list queues (token permission, or Queues not enabled on the account)"
+      - name: Create the missing R2 bucket
+        if: ${{ inputs.mode == 'create' && inputs.confirm == 'PROVISION' }}
+        run: |
+          if npx --yes wrangler@3 r2 bucket list 2>/dev/null | grep -q "mpt-removal-evidence"; then
+            echo "R2 bucket mpt-removal-evidence already exists"
+          else
+            npx --yes wrangler@3 r2 bucket create mpt-removal-evidence
+          fi
+      - name: Create the missing queue
+        if: ${{ inputs.mode == 'create' && inputs.confirm == 'PROVISION' }}
+        run: |
+          if npx --yes wrangler@3 queues list 2>/dev/null | grep -q "removal-jobs"; then
+            echo "queue removal-jobs already exists"
+          else
+            npx --yes wrangler@3 queues create removal-jobs
+          fi

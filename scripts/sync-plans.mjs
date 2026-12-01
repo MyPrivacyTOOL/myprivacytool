@@ -10,7 +10,8 @@ export const SNAPSHOT = fileURLToPath(new URL("../src/data/plans.generated.json"
 // The same public project and publishable key the site already uses for /newsletter (src/pages/Newsletter.tsx).
 const DEFAULT_URL = "https://xmdmkumwxpgahmlweuug.supabase.co";
 const DEFAULT_KEY = "sb_publishable_4Nn6HUiPhuUqCgS04tvU0Q_3Ua6R2tV";
-const COLUMNS = "slug,name,monthly_price_cents,scans_label,note,sort_order";
+// MPC-11660: the per-case columns come with the 20261201110000 migration. Until it is applied this select answers 400, validatePlans never runs and the committed snapshot is kept.
+const COLUMNS = "slug,name,monthly_price_cents,scans_label,note,sort_order,currency,billing_unit,first_listing_cents,additional_listing_cents,case_cap_cents";
 
 // Returns the rows to publish (ordered, without sort_order) or throws with the reason the data cannot be trusted.
 export function validatePlans(rows) {
@@ -26,12 +27,27 @@ export function validatePlans(rows) {
     if (typeof r.scans_label !== "string" || !r.scans_label.trim()) throw new Error(`${r.slug}: missing scans_label`);
     if (r.note != null && typeof r.note !== "string") throw new Error(`${r.slug}: bad note`);
     if (!Number.isInteger(r.sort_order)) throw new Error(`${r.slug}: bad sort_order`);
+    // MPC-11660: a monthly row (the default, and what the table returned before the per-case columns) carries no per-case numbers; a case row carries all three.
+    const unit = r.billing_unit ?? "month";
+    if (unit !== "month" && unit !== "case") throw new Error(`${r.slug}: bad billing_unit`);
+    if (unit === "case") {
+      if (!["usd", "hkd"].includes(r.currency)) throw new Error(`${r.slug}: bad currency`);
+      for (const k of ["first_listing_cents", "additional_listing_cents", "case_cap_cents"]) {
+        if (!Number.isInteger(r[k]) || r[k] < 0) throw new Error(`${r.slug}: bad ${k}`);
+      }
+      if (r.first_listing_cents <= 0) throw new Error(`${r.slug}: bad first_listing_cents`);
+      if (r.case_cap_cents < r.first_listing_cents) throw new Error(`${r.slug}: cap below the first listing`);
+      if (r.monthly_price_cents !== 0) throw new Error(`${r.slug}: a case plan has no monthly price`);
+    }
   }
   const free = rows.find((r) => r.slug === "free");
   if (!free || free.monthly_price_cents !== 0) throw new Error("the free plan is missing or not $0");
   return [...rows]
     .sort((a, b) => a.sort_order - b.sort_order)
-    .map(({ slug, name, monthly_price_cents, scans_label, note }) => ({ slug, name, monthly_price_cents, scans_label, note: note ?? null }));
+    .map(({ slug, name, monthly_price_cents, scans_label, note, currency, billing_unit, first_listing_cents, additional_listing_cents, case_cap_cents }) =>
+      billing_unit === "case"
+        ? { slug, name, monthly_price_cents, scans_label, note: note ?? null, currency, billing_unit, first_listing_cents, additional_listing_cents, case_cap_cents }
+        : { slug, name, monthly_price_cents, scans_label, note: note ?? null });
 }
 
 export async function fetchPlans(fetchImpl = fetch, env = process.env) {

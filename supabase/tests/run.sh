@@ -134,6 +134,8 @@ echo "== retention: identifiers on the case, the scan purges once the case is su
 psql_ "$TEST_URL" -At -f supabase/tests/mpc-11671-retention-case-identifiers.test.sql
 echo "== an open case holds a free scan only with a signed authorisation (MPC-11667f)"
 psql_ "$TEST_URL" -At -f supabase/tests/mpc-11667f-scan-hold-needs-authorisation.test.sql
+echo "== plans per-case shape and the charge gate: only a two-signal removed is billable (MPC-11660)"
+psql_ "$TEST_URL" -At -f supabase/tests/mpc-11660-plans-per-case-and-charge.test.sql
 # Real concurrency: 8 separate connections try to redeem ONE link at the same moment. Exactly one may win.
 psql_ "$TEST_URL" -c "insert into public.profile_snapshots (id, sender_id, update_id, status, scan_version, risk_version, consent, get_chat, photos, expires_at) values ('00000000-0000-0000-0000-0000000000c1', '333', 1, 'complete', 'telegram-baseline-1', 'risk-count-1', '{}', '{}', '{}', now() + interval '90 days')" \
   -c "insert into public.dashboard_links (token_hash, sender_id, snapshot_id, expires_at) values (repeat('e',64), '333', '00000000-0000-0000-0000-0000000000c1', now() + interval '15 minutes')"
@@ -358,5 +360,7 @@ psql_ "$TEST_URL" -At -f supabase/tests/mpc-9824-business-teams.test.sql
 echo "== purge keeps a user with an open removal case; the sweep deletes users whose cases are all closed (MPC-11667g)"
 psql_ "$TEST_URL" -At -f supabase/tests/mpc-11667g-purge-guard-and-sweep.test.sql
 
-psql_ "$ADMIN_URL" -c "drop database if exists $TEST_DB"
+
+# KEEP_TEST_DB=1 leaves the finished database in place (the removal-postgrest workflow starts a real PostgREST on it). Unset, nothing changes: it is dropped as before.
+if [ -z "${KEEP_TEST_DB:-}" ]; then psql_ "$ADMIN_URL" -c "drop database if exists $TEST_DB"; fi
 echo "OK: Supabase integration tests passed ($rows RLS rows + schema assertions)"
