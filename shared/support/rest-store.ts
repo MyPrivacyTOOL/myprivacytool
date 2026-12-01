@@ -25,6 +25,9 @@ const toCase = (r: Row): SupportCase => ({
   tenantId: (r.tenant_id as string) ?? undefined, policyVersion: r.policy_version as string,
   knowledgeVersion: (r.knowledge_version as string) ?? undefined, createdAt: r.created_at as string, updatedAt: r.updated_at as string,
   reopenCount: r.reopen_count as number,
+  triageCategory: (r.triage_category as SupportCase["triageCategory"]) ?? undefined, triageKind: (r.triage_kind as SupportCase["triageKind"]) ?? undefined,
+  triageQueue: (r.triage_queue as SupportCase["triageQueue"]) ?? undefined, triageUrgency: (r.triage_urgency as SupportCase["triageUrgency"]) ?? undefined,
+  triageOwner: (r.triage_owner as string) ?? undefined, triageAt: (r.triage_at as string) ?? undefined,
 });
 const toMessage = (r: Row): CaseMessage => ({
   id: r.id as string, caseId: r.case_id as string, direction: r.direction as CaseMessage["direction"],
@@ -39,6 +42,8 @@ const toReceipt = (r: Row): ActionReceipt => ({
 const CASE_COLS: Record<string, string> = {
   state: "state", stateReason: "state_reason", identityLevel: "identity_level", linkedSubjectId: "linked_subject_id",
   tenantId: "tenant_id", knowledgeVersion: "knowledge_version", reopenCount: "reopen_count",
+  triageCategory: "triage_category", triageKind: "triage_kind", triageQueue: "triage_queue", triageUrgency: "triage_urgency",
+  triageOwner: "triage_owner", triageAt: "triage_at",
 };
 
 /**
