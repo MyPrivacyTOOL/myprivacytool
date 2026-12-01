@@ -5078,8 +5078,8 @@ export const HEXAGON_CATALOGUE = [
  {
   "id": "reg-289",
   "slug": "network-type",
-  "channel": "web",
-  "group": "Core",
+  "channel": "phone",
+  "group": "Offline",
   "arrival": "B",
   "risk": "high",
   "label": "Network Type",
@@ -5741,8 +5741,8 @@ export const HEXAGON_CATALOGUE = [
  {
   "id": "reg-328",
   "slug": "profile-website",
-  "channel": "web",
-  "group": "Core",
+  "channel": "x",
+  "group": "Global social",
   "arrival": "C",
   "risk": "high",
   "label": "Profile Website",
@@ -6047,7 +6047,7 @@ export const HEXAGON_CATALOGUE = [
  {
   "id": "reg-346",
   "slug": "website",
-  "channel": "web",
+  "channel": "whatsapp",
   "group": "Core",
   "arrival": "B",
   "risk": "high",
