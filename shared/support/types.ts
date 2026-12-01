@@ -62,7 +62,7 @@ export interface SupportCase {
   triageOwner?: string;
   triageAt?: string;
 }
-/** Values match the check constraints on public.support_cases (supabase/migrations/20261107105742_mpc_9783_support_cases_triage_columns.sql). */
+/** Values match the check constraints on public.support_cases (supabase/migrations_archive/20261107120000_mpc_9783_support_cases_triage_columns.sql). */
 export type TriageCategory = "support" | "complaint" | "unsubscribe_by_reply" | "partner" | "sales_reply" | "data_request" | "spam" | "unclassified";
 export type TriageKind = "opt_out" | "data_request" | "possible_opt_out_or_data_request";
 export type TriageQueue = "priority" | "normal" | "low_priority";
