@@ -1,6 +1,6 @@
 # Telegram real-user rollout: decisions and gates (MPC-7891 / 7892 / 7893 / 7894)
 
-Real users stay OFF. `TELEGRAM_SCAN_SCOPE` is not set in `wrangler.toml`. Source of the gates: `docs/telegram-fix-wizard.md` ("Real-user release gates").
+**Real users are ON from the merge of the MPC-11622 scope PR (owner decision 2026-12-01, see "Owner decision, 2026-12-01" below).** Before that, `TELEGRAM_SCAN_SCOPE` was not set in `wrangler.toml`. Source of the gates: `docs/telegram-fix-wizard.md` ("Real-user release gates").
 
 ## Owner decisions recorded 2026-10-27 (given in the MPC-7893 session; Chris to confirm if someone else holds this authority)
 - **Retention: 90 days** for scan snapshots, DEEP jobs and results, and what depends on them (fix-wizard rows, dashboard links and sessions). Enforced by `expires_at` on every row and a daily pg_cron purge (`mpt-purge-expired-profile-snapshots` 19:50 UTC, `mpt-purge-expired-deep-data` 19:55 UTC, `mpt-purge-dashboard-credentials` 19:40 UTC). The bot-wide probe logs are not covered.
@@ -26,6 +26,18 @@ The owner approved "the six Telegram gates" as decisions. This records the appro
 - Gate 5: repo evidence now exists. `workers/social-listeners/wrangler.toml` sets `PROBE_MODE = "off"` as a plain var, and `probe-erase.vitest.ts` fails if that line changes, so a deploy cannot leave it on `all`.
 - Gate 6 (language plan): approved; the copy is still English only.
 **Not done by this approval: `TELEGRAM_SCAN_SCOPE` is still not set.** Switching real users on is a separate production switch and needs its own explicit owner word. The exposure flag (`TELEGRAM_EXPOSURE_DISPLAY`) is independent of it and only reaches allow-listed test accounts while the scope is unset.
+
+## Owner decision, 2026-12-01 (Chris, in the MPC-11622 session chat): switch real users on
+The owner said "Yes, switch on" and then "Switch on" for `TELEGRAM_SCAN_SCOPE="all"`, after being told in the same session which gates were still open. This records the decision and the facts at that moment; it does not mark any gate done.
+- Gate 1 (wording and legal pass): NOT recorded as done.
+- Gate 2 (deletion on request tested against a real request): NOT recorded as done. Retention (90 days) is decided and scheduled.
+- Gate 3: decided, plain ids for the first real users; HMAC before a wider launch.
+- Gate 4: guide review recorded (iPhone 14, 27 Oct 2026); paid-plan copy approval NOT recorded.
+- Gate 5: `PROBE_MODE = "off"` is pinned by `probe-erase.vitest.ts`.
+- Gate 6: English only.
+- The real-people check on the new exposure text was not done either; the exposure text is on (PR 999) and now reaches real senders too.
+What changes for a real sender: any private, non-bot sender who completes the consent step can get the baseline report and `/fix`. DEEP and the dashboard link stay allow-list only. They can send `STOP` to delete their data; stored data expires after 90 days.
+**Watch the first real senders** (the report arrives, STOP works, nothing is sent to anyone else). Rollback: delete the `TELEGRAM_SCAN_SCOPE` line in `workers/social-listeners/wrangler.toml` and deploy.
 
 DEEP (MPC-7892) and the dashboard link (MPC-7893) stay allow-list only whatever the scope switch says.
 

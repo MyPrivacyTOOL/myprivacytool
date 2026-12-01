@@ -40,7 +40,7 @@ Max 5 re-checks per sender per hour. A replayed `update_id` is processed once (u
 Risk stays a count out of 30 (risk-count-1), no weights; before/after is a count, not the old 0-10 score. A wording and legal pass is approved and required before any real user. Every date shown to users is Hong Kong time in "29th October 2026" format. Task due date: 29th October 2026 (the Due Date property).
 
 ## Real-user release gates (staged, default OFF)
-`TELEGRAM_SCAN_SCOPE=all` (exactly `all`; anything else, or unset, keeps test accounts only) lets any private, non-bot sender use the baseline scan (MPC-7891) and `/fix`. It is NOT set in `wrangler.toml` and must not be set until each gate below is recorded as done on the MPC-7891 / MPC-7894 Notion pages:
+`TELEGRAM_SCAN_SCOPE=all` (exactly `all`; anything else, or unset, keeps test accounts only) lets any private, non-bot sender use the baseline scan (MPC-7891) and `/fix`. It was set in `wrangler.toml` on 2026-12-01 by the owner's decision (MPC-11622), with gates 1 and 2 below NOT recorded as done (see `docs/telegram-rollout-gates.md`). Before that it was not to be set until each gate below was recorded as done on the MPC-7891 / MPC-7894 Notion pages:
 1. Wording and legal pass on the scan report, consent text and wizard copy (all English drafts today), including a review of the 5 "cannot be checked yet" items.
 2. Retention (90 days) confirmed in the data-retention policy, and deletion on request (`mpt_delete_profile_snapshots`) tested against a real request.
 3. ~~Plain Telegram ids replaced by an HMAC~~ BUILT (this PR, default off): see "Hashed sender ids (gate 3)" below. To do before real users: apply the migration, set the secret, back the secret up.
