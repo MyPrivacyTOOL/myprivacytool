@@ -37,7 +37,7 @@ const C2 = '11671000-0000-0000-0000-00000000f002'; // the page is gone but the s
 const URL1 = 'https://www.spokeo.com/jane-testperson/123';
 const URL2 = 'https://www.spokeo.com/joan-testperson/456';
 
-function seed(caseId, n, name, url) {
+function seed(caseId, n, url) {
   const hex = String(n).padStart(2, '0');
   psql(`
     insert into public.users (id, email) values ('11671000-0000-0000-0000-0000000000${hex}', 'removal.test+${hex}@example.test');
@@ -45,16 +45,20 @@ function seed(caseId, n, name, url) {
       values ('11671000-0000-0000-0000-00000000a0${hex}', '11671000-0000-0000-0000-0000000000${hex}', 'scan.test+${hex}@example.test', 'web_scan', now(), 'delivered', now());
     insert into public.signals (id, scan_id, category, signal_type, severity, data_source)
       values ('11671000-0000-0000-0000-00000000b0${hex}', '11671000-0000-0000-0000-00000000a0${hex}', 'broker', 'synthetic', 'low', 'synthetic');
-    insert into public.removal_tasks (id, case_id, user_id, signal_id, broker_name, state, recipe_id, recipe_version, listing_url, next_check_at, subject_name, subject_city, subject_email_hash)
+    insert into public.removal_tasks (id, case_id, user_id, signal_id, broker_name, state, recipe_id, recipe_version, listing_url, next_check_at, subject_city, subject_email_hash)
       values ('11671000-0000-0000-0000-00000000c0${hex}', '${caseId}', '11671000-0000-0000-0000-0000000000${hex}', '11671000-0000-0000-0000-00000000b0${hex}', 'Spokeo',
-              'submitted', 'spokeo', 1, '${url}', now() - interval '1 hour', '${name}', 'Springfield', repeat('a', 64));
+              'submitted', 'spokeo', 1, '${url}', now() - interval '1 hour', 'Springfield', repeat('a', 64));
     insert into public.removal_events (case_id, from_state, to_state, created_at) values ('${caseId}', 'submitting', 'submitted', now() - interval '15 days');`);
 }
 
 // Fake browser and search; everything between them and the tables is real: listDue, the fetcher, runVerify, the state machine, the ports, PostgREST, Postgres.
 const browser = { fetchListing: async () => ({ status: 404, html: '', screenshot: new Uint8Array([137, 80, 78, 71, 13, 10]) }) };
 const search = async (query) => (query.includes('Joan') ? { ok: false, results: [] } : json('spokeo-search-empty.json'));
-const fetchPage = makeFetchPage({ browser, search });
+const storedCaseFetch = makeFetchPage({ browser, search });
+// MPC-11667h: no name is stored on a case, so the real fetcher refuses every stored case (asserted below). To keep exercising the tables, the state machine and the receipt end to
+// end, this wrapper hands the fetcher a test-only name, standing in for a name source that does NOT exist today.
+const TEST_NAMES = new Map();
+const fetchPage = (c) => storedCaseFetch({ ...c, subject: { ...c.subject, full_name: TEST_NAMES.get(c.case_id) } });
 const ports = () => makePorts(ENV, { fetchPage, fetchImpl: shim });
 const db = () => removalDb(ENV, shim);
 
@@ -64,17 +68,19 @@ t('PostgREST serves the removal tables at the root path (a wrong path would 404 
 });
 
 t('seed two submitted cases that carry their identifiers', () => {
-  seed(C1, 1, 'Jane Testperson', URL1);
-  seed(C2, 2, 'Joan Testperson', URL2);
+  TEST_NAMES.set(C1, 'Jane Testperson').set(C2, 'Joan Testperson');
+  seed(C1, 1, URL1);
+  seed(C2, 2, URL2);
   assert.equal(rows(`select 1 from public.removal_tasks where case_id in ('${C1}','${C2}')`).length, 2);
 });
 
-t('listDue over PostgREST returns both due cases with the person the fetcher needs', async () => {
+t('listDue over PostgREST returns both due cases with city and hash only, which is not enough for the real fetcher', async () => {
   const due = (await ports().listDue(new Date().toISOString(), 20)).filter((c) => [C1, C2].includes(c.case_id));
   assert.equal(due.length, 2);
   const c1 = due.find((c) => c.case_id === C1);
   assert.equal(c1.state, 'submitted');
-  assert.deepEqual(c1.subject, { full_name: 'Jane Testperson', city: 'Springfield', email_hash: 'a'.repeat(64) });
+  assert.deepEqual(c1.subject, { city: 'Springfield', email_hash: 'a'.repeat(64) }); // no name column exists to read
+  await assert.rejects(storedCaseFetch(c1), (e) => e.code === 'no_subject'); // what happens today: the check cannot recognise anyone
   assert.equal(c1.checks_done, 0);
   assert.ok(c1.submitted_at, 'submitted_at is derived from the event log');
 });

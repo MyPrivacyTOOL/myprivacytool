@@ -24,8 +24,8 @@ create temp table shape_before as
 -- re-applying 040000 puts ITS mpt_scan_is_kept (open = state not removed / still_listed) back; the chain's last word is 20261129100000 (decision 7, is_open), so apply it again
 -- and let every later purge assertion in this file run against the function that is actually the end of the chain.
 \i supabase/migrations/20261129100000_mpc_11667c_removal_spine_reconcile.sql
--- and 20261201140000 (MPC-11667f) is the chain's real last word on mpt_scan_is_kept: apply it too, so section 8 runs against the function production would have
-\i supabase/migrations/20261201140000_mpc_11667f_scan_hold_needs_authorisation.sql
+-- and 20261201160000 (MPC-11667h, retention) is the chain's real last word on mpt_scan_is_kept: apply it too, so section 8 runs against the function production would have
+\i supabase/migrations/20261201160000_mpc_11667h_removal_retention_reconcile.sql
 select pg_temp.assert((select b.cols is not distinct from
     (select string_agg(table_name || '.' || column_name || ':' || data_type || ':' || is_nullable || ':' || coalesce(column_default, ''), ',' order by table_name, column_name)
        from information_schema.columns where table_schema = 'public' and table_name in ('removal_tasks','removal_evidence','removal_events','removal_authorisations'))
@@ -47,11 +47,13 @@ insert into public.users (id, email) values ('11667000-0000-0000-0000-0000000000
 insert into public.scans (id, user_id, email_scanned, source, report_sent_at, delivery_status, delivery_status_at) values
   ('11667000-0000-0000-0000-0000000000a1', '11667000-0000-0000-0000-000000000001', 'open.test+11667@example.test',   'web_scan', now() - interval '9 days', 'delivered', now() - interval '9 days'),
   ('11667000-0000-0000-0000-0000000000a2', '11667000-0000-0000-0000-000000000001', 'closed.test+11667@example.test', 'web_scan', now() - interval '9 days', 'delivered', now() - interval '9 days'),
-  ('11667000-0000-0000-0000-0000000000a3', '11667000-0000-0000-0000-000000000001', 'none.test+11667@example.test',   'web_scan', now() - interval '9 days', 'delivered', now() - interval '9 days');
+  ('11667000-0000-0000-0000-0000000000a3', '11667000-0000-0000-0000-000000000001', 'none.test+11667@example.test',   'web_scan', now() - interval '9 days', 'delivered', now() - interval '9 days'),
+  -- MPC-11667h: a fresh scan that is NOT due keeps this person's user row alive through the purge (the purge deletes a free user whose last scan goes, and the user's cases with them: see the 20261201160000 header)
+  ('11667000-0000-0000-0000-0000000000f1', '11667000-0000-0000-0000-000000000001', 'fresh.test+11667@example.test',  'web_scan', now(), 'delivered', now());
 insert into public.signals (id, scan_id, category, signal_type, severity, data_source) values
   ('11667000-0000-0000-0000-0000000000b1', '11667000-0000-0000-0000-0000000000a1', 'broker', 'synthetic', 'low', 'synthetic'),
   ('11667000-0000-0000-0000-0000000000b2', '11667000-0000-0000-0000-0000000000a2', 'broker', 'synthetic', 'low', 'synthetic');
-select pg_temp.assert((select count(*) = 3 and bool_and(delete_after <= now()) from public.scans where id::text like '11667000-%'), 'all three scans are past their deletion deadline');
+select pg_temp.assert((select count(*) = 3 and bool_and(delete_after <= now()) from public.scans where id::text like '11667000-%' and id <> '11667000-0000-0000-0000-0000000000f1'), 'all three scans are past their deletion deadline');
 
 -- ===== 4. every state is accepted (one UPDATE each, so each value passes the CHECK); an unknown one is refused =====
 insert into public.removal_tasks (id, user_id, signal_id, broker_name) values
@@ -136,8 +138,10 @@ select pg_temp.assert((select count(*) = 2 from public.removal_events), 'both ev
 select pg_temp.assert(not exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'removal_events' and (column_name ~* '(^|_)(user|email|mail|url|ip)(_|$)' or udt_name = 'inet')), 'the log holds no person, address or URL');
 
 -- ===== 8. an open case survives the purge; a closed one does not block it =====
--- scan A1 has an open case (c1, state human_required above), A2 a closed one (c2 -> removed), A3 none.
+-- scan A1 has an open case (c1) that is still before submission and authorised (section 6), A2 a closed one (c2), A3 none.
 -- decision 7 (MPC-11667c): closure is is_open = false with a reason, not a state name. c2 is closed as cancelled.
+-- MPC-11667h: c1 is put back to 'queued' (before submission) so that the hold applies; the later states are tested below.
+update public.removal_tasks set state = 'queued' where id = '11667000-0000-0000-0000-0000000000c1';
 update public.removal_tasks set state = 'removed', is_open = false, closed_at = now(), closed_reason = 'cancelled' where id = '11667000-0000-0000-0000-0000000000c2';
 select pg_temp.assert((select public.mpt_scan_is_kept(s) from public.scans s where s.id = '11667000-0000-0000-0000-0000000000a1'), 'open case: the scan counts as kept');
 select pg_temp.assert(not (select public.mpt_scan_is_kept(s) from public.scans s where s.id = '11667000-0000-0000-0000-0000000000a2'), 'closed case: the scan is not kept');
@@ -151,29 +155,35 @@ begin
   perform pg_temp.assert(exists (select 1 from public.removal_evidence e join public.removal_tasks t using (case_id) where t.id = '11667000-0000-0000-0000-0000000000c1'), 'and its evidence');
   perform pg_temp.assert(not exists (select 1 from public.scans where id = '11667000-0000-0000-0000-0000000000a2'), 'the scan with the closed case was purged');
   perform pg_temp.assert(not exists (select 1 from public.scans where id = '11667000-0000-0000-0000-0000000000a3'), 'the scan with no case was purged');
-  perform pg_temp.assert(not exists (select 1 from public.removal_tasks where id = '11667000-0000-0000-0000-0000000000c2'), 'the closed case went with its scan');
+  perform pg_temp.assert(exists (select 1 from public.removal_tasks where id = '11667000-0000-0000-0000-0000000000c2' and signal_id is null), 'the closed case SURVIVED the purge of its scan, unlinked (MPC-11667h: signal_id is ON DELETE SET NULL)');
   perform pg_temp.assert((r->>'scans')::int = 2, 'exactly two scans were purged: ' || r::text);
 end $$;
--- decision 7 (MPC-11667c): every state holds the scan while the case is open (a removed case is still ours: it is re-checked); closing it releases the scan
+-- MPC-11667h: an open, authorised case holds the scan only BEFORE submission; from `submitted` on the scan is released (the case keeps the re-check identifiers); closing releases it too
 do $$
 declare st text;
 begin
-  foreach st in array array['queued','discovering','found','submitting','awaiting_email','submitted','recheck_due','removed','still_listed','blocked','human_required'] loop
+  foreach st in array array['queued','discovering','found','submitting','awaiting_email'] loop
     update public.removal_tasks set state = st where id = '11667000-0000-0000-0000-0000000000c1';
-    perform pg_temp.assert((select public.mpt_scan_is_kept(s) from public.scans s where s.id = '11667000-0000-0000-0000-0000000000a1'), st || ' with is_open: the scan is held');
+    perform pg_temp.assert((select public.mpt_scan_is_kept(s) from public.scans s where s.id = '11667000-0000-0000-0000-0000000000a1'), st || ' with is_open and an authorisation: the scan is held');
   end loop;
-  update public.removal_tasks set is_open = false, closed_at = now(), closed_reason = 'superseded' where id = '11667000-0000-0000-0000-0000000000c1';
+  foreach st in array array['submitted','recheck_due','removed','still_listed','blocked','human_required'] loop
+    update public.removal_tasks set state = st where id = '11667000-0000-0000-0000-0000000000c1';
+    perform pg_temp.assert(not (select public.mpt_scan_is_kept(s) from public.scans s where s.id = '11667000-0000-0000-0000-0000000000a1'), st || ': after submission the scan is released');
+  end loop;
+  update public.removal_tasks set state = 'queued', is_open = false, closed_at = now(), closed_reason = 'superseded' where id = '11667000-0000-0000-0000-0000000000c1';
   perform pg_temp.assert(not (select public.mpt_scan_is_kept(s) from public.scans s where s.id = '11667000-0000-0000-0000-0000000000a1'), 'a closed case releases the scan');
   update public.removal_tasks set is_open = true, closed_at = null, closed_reason = null where id = '11667000-0000-0000-0000-0000000000c1';
 end $$;
 -- the older reasons to keep a scan are unchanged
 update public.scans set kept_at = now() where id = '11667000-0000-0000-0000-0000000000a1';
 select pg_temp.assert((select public.mpt_scan_is_kept(s) from public.scans s where s.id = '11667000-0000-0000-0000-0000000000a1'), 'kept_at still keeps a scan');
--- once the case is closed and the scan is purged, the evidence and the case go with it but the anonymous log stays
+-- MPC-11667h: once the case is past submission and the scan is purged, the case, its evidence and the anonymous log all stay (unlinked from the scan)
 update public.scans set kept_at = null where id = '11667000-0000-0000-0000-0000000000a1';
-update public.removal_tasks set state = 'removed', is_open = false, closed_at = now(), closed_reason = 'cancelled' where id = '11667000-0000-0000-0000-0000000000c1';
+update public.removal_tasks set state = 'submitted' where id = '11667000-0000-0000-0000-0000000000c1';
 do $$ begin perform public.mpt_purge_expired_scans(false); end $$;
-select pg_temp.assert(not exists (select 1 from public.removal_evidence where r2_key = 'evidence/11667/test.png'), 'purging a closed case removes its evidence rows');
+select pg_temp.assert(not exists (select 1 from public.scans where id = '11667000-0000-0000-0000-0000000000a1'), 'the scan of a submitted case was purged');
+select pg_temp.assert(exists (select 1 from public.removal_tasks where id = '11667000-0000-0000-0000-0000000000c1' and signal_id is null), 'the submitted case survived, unlinked');
+select pg_temp.assert(exists (select 1 from public.removal_evidence where r2_key = 'evidence/11667/test.png'), 'and so did its evidence rows');
 select pg_temp.assert((select count(*) = 2 from public.removal_events), 'and leaves the append-only log alone');
 
 -- ===== 9. backfill of rows written by the manual flow (MPC-6677), proved by taking the new columns away and applying the migration again =====

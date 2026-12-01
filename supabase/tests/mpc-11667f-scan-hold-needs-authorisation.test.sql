@@ -5,13 +5,15 @@ begin;
 create or replace function pg_temp.assert(cond boolean, msg text) returns void language plpgsql as
   $$ begin if cond is distinct from true then raise exception 'ASSERTION FAILED: %', msg; end if; end $$;
 
--- ===== 1. applying it again is clean; the guard still keys on r.is_open and names no state =====
+-- ===== 1. 140000 still applies cleanly; 20261201160000 (MPC-11667h) then replaces its guard, and the rest of this file tests that final one =====
+\i supabase/migrations/20261201140000_mpc_11667f_scan_hold_needs_authorisation.sql
+\i supabase/migrations/20261201140000_mpc_11667f_scan_hold_needs_authorisation.sql
+\i supabase/migrations/20261201160000_mpc_11667h_removal_retention_reconcile.sql
 create temp table fn_before as select prosrc as fn from pg_proc where oid = 'public.mpt_scan_is_kept(public.scans)'::regprocedure;
-\i supabase/migrations/20261201140000_mpc_11667f_scan_hold_needs_authorisation.sql
-\i supabase/migrations/20261201140000_mpc_11667f_scan_hold_needs_authorisation.sql
+\i supabase/migrations/20261201160000_mpc_11667h_removal_retention_reconcile.sql
 select pg_temp.assert((select b.fn is not distinct from (select prosrc from pg_proc where oid = 'public.mpt_scan_is_kept(public.scans)'::regprocedure) from fn_before b), 'applying twice leaves mpt_scan_is_kept as it was');
 select pg_temp.assert((select prosrc like '%r.is_open%' and prosrc not like '%removed%' and prosrc like '%removal_authorisations%' from pg_proc where oid = 'public.mpt_scan_is_kept(public.scans)'::regprocedure), 'keys on r.is_open (the proof query in docs/removal-spine-merge-plan-mpc-11667c.md still returns true), names no closed state, and reads removal_authorisations');
-select pg_temp.assert((select prosrc !~ 'interval' from pg_proc where oid = 'public.mpt_scan_is_kept(public.scans)'::regprocedure), 'there is no time cap in the function (decision 7 criterion 2: however old)');
+select pg_temp.assert((select prosrc like '%interval ''30 days''%' and prosrc like '%awaiting_email%' from pg_proc where oid = 'public.mpt_scan_is_kept(public.scans)'::regprocedure), 'MPC-11667h: the hold has a 30-day cap and applies only before submission');
 
 -- ===== 2. fixtures: two people, each with a fresh scan (so no user row is purged) and overdue scans with open cases =====
 insert into public.users (id, email) values
@@ -30,7 +32,7 @@ insert into public.signals (id, scan_id, category, signal_type, severity, data_s
 -- cases (all open): c1 and c2 and c4 and c5 belong to person A, c3 to person B
 insert into public.removal_tasks (id, user_id, signal_id, broker_name, state) values
   ('1166f000-0000-0000-0000-0000000000c1', '1166f000-0000-0000-0000-000000000001', '1166f000-0000-0000-0000-0000000000b1', 'Spokeo', 'queued'),
-  ('1166f000-0000-0000-0000-0000000000c2', '1166f000-0000-0000-0000-000000000001', '1166f000-0000-0000-0000-0000000000b2', 'Spokeo', 'removed'),
+  ('1166f000-0000-0000-0000-0000000000c2', '1166f000-0000-0000-0000-000000000001', '1166f000-0000-0000-0000-0000000000b2', 'Spokeo', 'queued'),
   ('1166f000-0000-0000-0000-0000000000c3', '1166f000-0000-0000-0000-000000000002', '1166f000-0000-0000-0000-0000000000b3', 'Spokeo', 'queued'),
   ('1166f000-0000-0000-0000-0000000000c4', '1166f000-0000-0000-0000-000000000001', '1166f000-0000-0000-0000-0000000000b4', 'Spokeo', 'queued'),
   ('1166f000-0000-0000-0000-0000000000c5', '1166f000-0000-0000-0000-000000000001', '1166f000-0000-0000-0000-0000000000b5', 'Spokeo', 'queued');
@@ -42,19 +44,24 @@ select pg_temp.assert((select bool_and(delete_after <= now()) and count(*) = 5 f
 
 -- ===== 3. who holds a scan =====
 select pg_temp.assert((select public.mpt_scan_is_kept(s) from public.scans s where s.id = '1166f000-0000-0000-0000-0000000000a1'), 'c1: open, authorised for this case: held');
-select pg_temp.assert(not (select public.mpt_scan_is_kept(s) from public.scans s where s.id = '1166f000-0000-0000-0000-0000000000a2'), 'c2: open and removed, but the only authorisation is for c1: not held');
+select pg_temp.assert(not (select public.mpt_scan_is_kept(s) from public.scans s where s.id = '1166f000-0000-0000-0000-0000000000a2'), 'c2: open, but the only authorisation is for c1: not held');
 select pg_temp.assert(not (select public.mpt_scan_is_kept(s) from public.scans s where s.id = '1166f000-0000-0000-0000-0000000000a3'), 'c3: another person''s authorisation does not cover it: not held');
 select pg_temp.assert(not (select public.mpt_scan_is_kept(s) from public.scans s where s.id = '1166f000-0000-0000-0000-0000000000a4'), 'c4: no authorisation of its own: not held');
 select pg_temp.assert(not (select public.mpt_scan_is_kept(s) from public.scans s where s.id = '1166f000-0000-0000-0000-0000000000a5'), 'c5: closed: not held');
 -- an authorisation with no case covers every case of that person
 insert into public.removal_authorisations (user_id, case_id, jurisdiction, scope, document_sha256, signed_at) values ('1166f000-0000-0000-0000-000000000001', null, 'HK', 'every broker', repeat('2', 64), now());
-select pg_temp.assert((select public.mpt_scan_is_kept(s) from public.scans s where s.id = '1166f000-0000-0000-0000-0000000000a2'), 'c2: now covered by the person''s authorisation with no case: held (a removed, open case still blocks the purge: decision 7 criterion 2)');
+select pg_temp.assert((select public.mpt_scan_is_kept(s) from public.scans s where s.id = '1166f000-0000-0000-0000-0000000000a2'), 'c2: now covered by the person''s authorisation with no case: held');
+-- MPC-11667h: authorised or not, a case from `submitted` on no longer holds its scan
+update public.removal_tasks set state = 'removed' where id = '1166f000-0000-0000-0000-0000000000c2';
+select pg_temp.assert(not (select public.mpt_scan_is_kept(s) from public.scans s where s.id = '1166f000-0000-0000-0000-0000000000a2'), 'c2 past submission: released, even though authorised and open');
+update public.removal_tasks set state = 'queued' where id = '1166f000-0000-0000-0000-0000000000c2';
 select pg_temp.assert((select public.mpt_scan_is_kept(s) from public.scans s where s.id = '1166f000-0000-0000-0000-0000000000a4'), 'c4: held as well');
 select pg_temp.assert(not (select public.mpt_scan_is_kept(s) from public.scans s where s.id = '1166f000-0000-0000-0000-0000000000a3'), 'person B''s case is still not covered by person A''s authorisation');
 select pg_temp.assert(not (select public.mpt_scan_is_kept(s) from public.scans s where s.id = '1166f000-0000-0000-0000-0000000000a5'), 'a closed case is still not held, authorisation or not');
--- no time cap: however old the scan
+-- MPC-11667h: the 30-day cap past the scan's own deletion time
 update public.scans set delete_after = now() - interval '400 days' where id = '1166f000-0000-0000-0000-0000000000a1';
-select pg_temp.assert((select public.mpt_scan_is_kept(s) from public.scans s where s.id = '1166f000-0000-0000-0000-0000000000a1'), 'an authorised open case holds its scan however old it is (no cap)');
+select pg_temp.assert(not (select public.mpt_scan_is_kept(s) from public.scans s where s.id = '1166f000-0000-0000-0000-0000000000a1'), 'past the cap even an authorised open case no longer holds its scan');
+update public.scans set delete_after = now() - interval '2 days' where id = '1166f000-0000-0000-0000-0000000000a1';
 -- the older reasons to keep a scan are unchanged: they do not need an authorisation
 update public.scans set kept_at = now() where id = '1166f000-0000-0000-0000-0000000000a3';
 select pg_temp.assert((select public.mpt_scan_is_kept(s) from public.scans s where s.id = '1166f000-0000-0000-0000-0000000000a3'), 'kept_at still keeps a scan with an unauthorised case');
@@ -69,7 +76,7 @@ begin
   perform pg_temp.assert((select count(*) = 3 from public.scans where id in ('1166f000-0000-0000-0000-0000000000a1','1166f000-0000-0000-0000-0000000000a2','1166f000-0000-0000-0000-0000000000a4')), 'all three of them');
   perform pg_temp.assert(not exists (select 1 from public.scans where id in ('1166f000-0000-0000-0000-0000000000a3','1166f000-0000-0000-0000-0000000000a5')), 'the scan of the unauthorised case and the scan of the closed case were purged');
   perform pg_temp.assert((r->>'scans')::int = 2, 'exactly two scans purged: ' || r::text);
-  perform pg_temp.assert(not exists (select 1 from public.removal_tasks where id in ('1166f000-0000-0000-0000-0000000000c3','1166f000-0000-0000-0000-0000000000c5')), 'those two cases went with their scans (the foreign key is still ON DELETE CASCADE, decision 7 / PR 1007)');
+  perform pg_temp.assert((select count(*) = 2 and bool_and(signal_id is null) from public.removal_tasks where id in ('1166f000-0000-0000-0000-0000000000c3','1166f000-0000-0000-0000-0000000000c5')), 'MPC-11667h: those two cases stay, unlinked (ON DELETE SET NULL), because each person is still here through a fresh scan');
   perform pg_temp.assert((select count(*) = 3 from public.removal_tasks where id in ('1166f000-0000-0000-0000-0000000000c1','1166f000-0000-0000-0000-0000000000c2','1166f000-0000-0000-0000-0000000000c4')), 'the authorised open cases are intact');
 end $$;
 

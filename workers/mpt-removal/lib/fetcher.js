@@ -41,7 +41,7 @@ export function makeFetchPage({ browser, search, recipes = RECIPES }) {
     const recipe = recipes[c?.recipe_id];
     if (!recipe) throw new FetchError('recipe_not_registered');
     const person = personFromCase(c);
-    if (!person) throw new FetchError('no_subject'); // a re-check needs the identifiers the case keeps (name, city); without them only a person can decide
+    if (!person) throw new FetchError('no_subject'); // MPC-11667h: no name is stored on a case, so this is every case today: the check comes back unknown and a human decides after three
     if (!onDomain(c.listing_url, recipe.domain)) throw new FetchError('off_domain');
 
     let shot;
