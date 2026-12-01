@@ -14,10 +14,12 @@ test("opened from the email: the confirm button appears with no click, and only 
     return route.fulfill({ status: 200, contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify({ items: [], done: false, report_sent: false, verified: true, confirm_required: true, confirmed: false }) });
   });
   await page.goto(`/scan/live?cold=1#v=${KEY}`);
+  await expect(page.getByRole("progressbar", { name: "Scan progress" })).toBeVisible({ timeout: 1_000 });   // CK-11643: there from the start
   expect(await page.evaluate(() => window.sessionStorage.getItem("mpt_scan_consent") ?? "")).not.toContain("consentId\":\"e");   // guard: this really is a cold arrival
   // No click, tap or key press anywhere in this test.
   await expect(page.getByRole("button", { name: "Yes, this is my email" })).toBeVisible({ timeout: 10_000 });
   await expect.poll(() => reads.length, { timeout: 10_000 }).toBeGreaterThanOrEqual(2);
+  await expect(page.getByTestId("scan-progress-label")).toHaveText(/Waiting for you/);
   expect(reads[0]).toBe("?open=1");
   expect(reads.slice(1).every((s) => s === "")).toBe(true);
 });

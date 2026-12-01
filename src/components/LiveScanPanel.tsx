@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import BrokerPanel from "@/components/BrokerPanel";
+import ScanProgress, { STALL_AFTER_MS } from "@/components/ScanProgress";
 import { trackReportView, trackScanComplete } from "@/lib/analytics";
 import { confirmEmailResult, fetchLive, type BrokerPanel as Panel, type LiveItem, type LiveKind, type LiveStatus } from "@/lib/liveScan";
 
@@ -48,6 +49,20 @@ export default function LiveScanPanel({ token, kind = "stream" }: { token: strin
   const [panel, setPanel] = useState<Panel | null>(null);
   // CK-11491: the key this page has already read with. A ref, so it outlives the polling restart after "Yes, this is my email".
   const openedWith = useRef<string | null>(null);
+  // CK-11643: what the progress bar needs. The clock only counts the wait and spots silence; it never moves the bar.
+  const [expected, setExpected] = useState<number | undefined>(undefined);
+  const [answered, setAnswered] = useState(false);
+  const [reportSent, setReportSent] = useState(false);
+  const [gaveUp, setGaveUp] = useState(false);
+  const [now, setNow] = useState(() => Date.now());
+  const startedAt = useRef(Date.now());
+  const answeredAt = useRef(Date.now());
+
+  useEffect(() => {
+    if (done || gone) return;
+    const clock = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(clock);
+  }, [done, gone]);
 
   useEffect(() => {
     const t = window.setTimeout(() => setOpen(true), 400); // the curtain starts to move almost at once
@@ -68,6 +83,11 @@ export default function LiveScanPanel({ token, kind = "stream" }: { token: strin
       if (stopped) return;
       if (snap === "gone") { setGone(true); return; }
       if (snap) {
+        answeredAt.current = Date.now();
+        setAnswered(true);
+        setNow(Date.now());
+        setReportSent(snap.reportSent);
+        if (snap.expected) setExpected(snap.expected);
         setItems((prev) => (snap.items.length >= prev.length ? snap.items : prev)); // never take a result away from the visitor
         if (snap.confirmRequired !== undefined) { setConfirmRequired(snap.confirmRequired); setConfirmed(snap.confirmed === true); }
         if (snap.brokerPanel) setPanel(snap.brokerPanel);
@@ -83,6 +103,7 @@ export default function LiveScanPanel({ token, kind = "stream" }: { token: strin
         }
       }
       if (polls < MAX_POLLS) timer = window.setTimeout(tick, POLL_MS);
+      else setGaveUp(true);
     };
     timer = window.setTimeout(tick, 1000);
     return () => { stopped = true; if (timer) window.clearTimeout(timer); };
@@ -94,7 +115,7 @@ export default function LiveScanPanel({ token, kind = "stream" }: { token: strin
     setConfirmFailed(false);
     const r = await confirmEmailResult(token);
     setConfirming(false);
-    if (r.confirmed) { setConfirmed(true); if (r.account) setAccountLink(`/account/verify#t=${encodeURIComponent(r.account.tokenHash)}&n=${encodeURIComponent(r.account.scanNumber)}`); } else setConfirmFailed(true);
+    if (r.confirmed) { answeredAt.current = Date.now(); setGaveUp(false); setConfirmed(true); if (r.account) setAccountLink(`/account/verify#t=${encodeURIComponent(r.account.tokenHash)}&n=${encodeURIComponent(r.account.scanNumber)}`); } else setConfirmFailed(true);
   };
 
   const found = items.filter(isFinding).length;
@@ -125,6 +146,12 @@ export default function LiveScanPanel({ token, kind = "stream" }: { token: strin
         />
       </div>
       <p className="mt-3 text-center text-sm text-foreground" role="status">{alice}</p>
+      {!gone && (
+        <ScanProgress
+          finished={items.length} expected={expected} answered={answered} done={done} waiting={waiting} emailView={kind === "verified"} reportSent={reportSent}
+          stalled={!done && now - answeredAt.current > STALL_AFTER_MS} gaveUp={!done && gaveUp} seconds={Math.max(0, Math.round((now - startedAt.current) / 1000))}
+        />
+      )}
       {waiting && kind === "verified" && (
         <div className="mt-3 rounded-md border border-border bg-background px-3 py-3 text-center" data-testid="confirm-box">
           <p className="text-sm text-foreground">{CONFIRM_LINE}</p>
