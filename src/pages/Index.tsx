@@ -308,7 +308,7 @@ const Index = () => {
                 MyPrivacyTOOL
               </h1>
               <p className="text-lg sm:text-2xl font-semibold text-brand mb-3 sm:mb-4">
-                See where your data lives. Take it back.
+                See where your data lives.
               </p>
             </div>
           </div>
@@ -438,14 +438,10 @@ const Index = () => {
               </li>
               <li className="flex gap-3">
                 <span className="text-brand font-bold">3.</span>
-                <div><strong>Take action.</strong> Step-by-step removal instructions for each broker, with verification.</div>
+                <div><strong>Take action.</strong> Step-by-step opt-out guides for each broker.</div>
               </li>
               <li className="flex gap-3">
                 <span className="text-brand font-bold">4.</span>
-                <div><strong>Stay protected.</strong> Monitor for re-appearance and block new data collection.</div>
-              </li>
-              <li className="flex gap-3">
-                <span className="text-brand font-bold">5.</span>
                 <div><strong>APAC focused.</strong> Coverage of regional brokers most tools miss.</div>
               </li>
             </ul>
