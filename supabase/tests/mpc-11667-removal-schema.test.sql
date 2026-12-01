@@ -176,6 +176,8 @@ select pg_temp.assert((select count(*) = 2 from public.removal_events), 'and lea
 
 -- ===== 9. backfill of rows written by the manual flow (MPC-6677), proved by taking the new columns away and applying the migration again =====
 savepoint legacy;
+-- MPC-11671: the standalone trigger reads columns this section drops to rebuild a legacy table; on live it was created after them. Drop it here (rolled back with the savepoint).
+drop trigger if exists removal_tasks_standalone on public.removal_tasks;
 drop table public.removal_evidence, public.removal_events, public.removal_authorisations;
 alter table public.removal_tasks drop column case_id, drop column listing_url, drop column recipe_id, drop column recipe_version, drop column state,
   drop column next_check_at, drop column attempts, drop column last_error;
