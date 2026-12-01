@@ -58,8 +58,12 @@ const FAQS: { q: string; a: string }[] = [
     a: "Payment is in design. When you choose a plan we ask for your email so we can notify you when you can subscribe. No payment is taken and we do not ask for card details.",
   },
   {
+    q: "When would I pay for a removal?",
+    a: "Only when a removal is confirmed. When paid removal opens you will pay per case, not by subscription, and only for a listing that is confirmed removed. A listing is confirmed removed only when two independent checks both show it gone. A listing that is still listed, or that we could not confirm either way, is never charged.",
+  },
+  {
     q: "Can I cancel anytime?",
-    a: "Yes. Subscribing will be cancellable at any time. Today, choosing a plan only signs you up for notification: it is not a purchase or a commitment, and you can unsubscribe from our emails at any time.",
+    a: "Yes. There will be no subscription and no minimum term, and you will be able to cancel a case at no charge before we submit its first removal request (Terms, section 6). Today, choosing a plan only signs you up for notification: it is not a purchase or a commitment, and you can unsubscribe from our emails at any time.",
   },
   {
     q: "What data do you keep if I sign up for notification?",
@@ -67,11 +71,11 @@ const FAQS: { q: string; a: string }[] = [
   },
   {
     q: "What would paid removal look like?",
-    a: "Paid plans are built around three things: clear terms and an easy way to stop before any card details are taken, a way for you to check for yourself afterwards that your information is gone, and a list of the sites we contact on your behalf. Payment is in design, so choosing a plan today signs you up for notification and no payment is taken.",
+    a: "Paid removal is built around three things: clear terms and an easy way to stop before any card details are taken, a way for you to check for yourself afterwards that your information is gone, and a list of the sites we contact on your behalf. Payment is in design, so choosing a plan today signs you up for notification and no payment is taken.",
   },
   {
     q: "Are the prices final?",
-    a: "They are the monthly prices in US dollars. Scan allowances may change before payment opens.",
+    a: "The prices shown are the ones we plan to charge, in the currency shown. They may change before payment opens, and a change applies only to cases you authorise after it (Terms, section 6).",
   },
 ];
 
@@ -86,8 +90,8 @@ const PLANS: Plan[] = PLAN_ROWS.map((p) => ({
 // MPC-7638: A/B tests (docs/ab-testing.md). The variant strings read as if plans are open (owner direction 2026-10-28);
 // the pop-up on choosing a plan says payment is in design. The trust line makes no claim beyond what the Free plan already states.
 const HEADLINE = {
-  control: { h1: "Pricing", sub: "The scan is free. Paid plans help remove your data from brokers and keep it off." },
-  free_first: { h1: "Know your exposure for free. Wipe your footprints with a plan.", sub: "Paid plans help remove your data from brokers and keep it off." },
+  control: { h1: "Pricing", sub: "The scan is free. Paid removal takes your data off broker sites, and you pay only for a removal we confirm." },
+  free_first: { h1: "Know your exposure for free. Wipe your footprints with a plan.", sub: "Paid removal takes your data off broker sites, and you pay only for a removal we confirm." },
 } as const;
 const TRUST_LINE = "The scan is free and needs no credit card.";
 const PRICING_TESTS = ["pricing_headline", "pricing_cta", "pricing_tiers", "pricing_social_proof"] as const;
@@ -304,11 +308,15 @@ const Pricing = () => {
           </dl>
         </section>
 
-        <section aria-labelledby="family-plan" className="mt-12 rounded-lg border border-border p-6">
-          <h2 id="family-plan" className="mb-2 text-xl font-semibold text-foreground">Family members on Pro and Executive</h2>
+        <section aria-labelledby="removal-billing" className="mt-12 rounded-lg border border-border p-6" data-testid="pricing-removal-billing">
+          <h2 id="removal-billing" className="mb-2 text-xl font-semibold text-foreground">How removal will be priced<FeatureStatus feature="F4" /></h2>
           <p className="text-muted-foreground">
-            Add up to 4 family members for $5/month each, on one subscription. Everyone gets their own scan history,
-            reports and monitoring. You can see the reports of children on your plan; adults keep their reports private from each other.<FeatureStatus feature="F3" />
+            Removal is priced per case, not by subscription. A price for the first listing in a case, a price for each additional listing, and a
+            maximum for any one case will be published here, with the currency, before removal opens.
+          </p>
+          <p className="mt-3 text-muted-foreground">
+            You pay only for a listing that is confirmed removed, which needs two independent checks (the listing page and the broker&apos;s own search)
+            to both show it gone. A listing that is still listed, or that we could not confirm, is never charged. See Terms, section 6.
           </p>
         </section>
 

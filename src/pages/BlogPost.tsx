@@ -593,7 +593,7 @@ export default function BlogPost() {
             {/* CTA Box */}
             <div className="bg-secondary rounded-lg p-6 border border-border" data-cta-location="end_of_post">
               <h3 className="font-bold text-foreground mb-2">Ready to reclaim your privacy?</h3>
-              <p className="text-muted-foreground mb-4">See where your data is exposed, then take it back.</p>
+              <p className="text-muted-foreground mb-4">See where your data is exposed, then use our guides to opt out.</p>
               <Button asChild>
                 <Link to={scanHref}>Check My Exposure →</Link>
               </Button>

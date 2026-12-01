@@ -54,7 +54,19 @@ export interface SupportCase {
   createdAt: string;
   updatedAt: string;
   reopenCount: number;
+  /** MPC-9783: inbound triage result (metadata only, never message text). All unset until triage is switched on. */
+  triageCategory?: TriageCategory;
+  triageKind?: TriageKind;
+  triageQueue?: TriageQueue;
+  triageUrgency?: TriageUrgency;
+  triageOwner?: string;
+  triageAt?: string;
 }
+/** Values match the check constraints on public.support_cases (supabase/migrations_archive/20261107120000_mpc_9783_support_cases_triage_columns.sql). */
+export type TriageCategory = "support" | "complaint" | "unsubscribe_by_reply" | "partner" | "sales_reply" | "data_request" | "spam" | "unclassified";
+export type TriageKind = "opt_out" | "data_request" | "possible_opt_out_or_data_request";
+export type TriageQueue = "priority" | "normal" | "low_priority";
+export type TriageUrgency = "high" | "normal" | "low";
 
 export interface CaseMessage {
   id: string;
@@ -92,7 +104,7 @@ export interface CaseStore {
   appendInbound(caseId: string, ev: InboundEvent, now: string): Promise<{ duplicate: boolean }>;
   getCase(id: string): Promise<SupportCase | null>;
   getCaseByRef(ref: string): Promise<SupportCase | null>;
-  updateCase(id: string, patch: Partial<Pick<SupportCase, "state" | "stateReason" | "identityLevel" | "linkedSubjectId" | "tenantId" | "knowledgeVersion" | "reopenCount">>, now: string): Promise<SupportCase>;
+  updateCase(id: string, patch: Partial<Pick<SupportCase, "state" | "stateReason" | "identityLevel" | "linkedSubjectId" | "tenantId" | "knowledgeVersion" | "reopenCount" | "triageCategory" | "triageKind" | "triageQueue" | "triageUrgency" | "triageOwner" | "triageAt">>, now: string): Promise<SupportCase>;
   addOutbound(caseId: string, text: string, author: "ai" | "system", now: string): Promise<CaseMessage>;
   setDelivery(messageId: string, status: DeliveryStatus, now: string): Promise<void>;
   getReceipt(caseId: string, idempotencyKey: string): Promise<ActionReceipt | null>;

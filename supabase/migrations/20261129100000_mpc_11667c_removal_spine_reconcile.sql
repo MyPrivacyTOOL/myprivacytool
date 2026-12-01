@@ -22,9 +22,8 @@
 --     (see section 4). This REPLACES 20261129040000's "open = state not in (removed, still_listed)" and the 30-day cap an earlier draft of this file had.
 --
 -- Not changed here, for the owner: `still_listed` is still "closed" for the purge although the re-check run keeps checking it (see 20261129060000_mpc_11671 header);
--- (the duplicate 20261129060000 versions were fixed by PR 976, which renamed the grants file to ...061000. The event-keys file keeps ...060000: production's migration history records it
--- under that version, so PR 981's rename to ...090000 made `supabase db push` fail with "Remote migration versions not found in local migrations directory" and was reverted.)
--- ORDER: this file must sort AFTER 20261129060000_mpc_11671_removal_evidence_event_keys.sql: it uses removal_events.check_index, which that file adds. spine.test.mjs checks it.
+-- (the duplicate 20261129060000 versions were fixed by PR 976 and PR 981, which renamed the grants file to ...061000 and the event-keys file to ...090000).
+-- ORDER: this file must sort AFTER 20261129090000_mpc_11671_removal_evidence_event_keys.sql: it uses removal_events.check_index, which that file adds. spine.test.mjs checks it.
 
 -- ===== 1 + 2. removal_events: columns, then constraints =====
 alter table public.removal_events

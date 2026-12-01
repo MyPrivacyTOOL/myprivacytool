@@ -378,8 +378,9 @@ export default function HexagonGrid({ hexagons: allHexagons, deviceData, spotlig
           type: 'dns',
           message: DNS_BANNER,
         });
-        // Auto-show the fix guide after a short delay
-        setTimeout(() => setShowDNSFixGuide(true), 2000);
+        // MPC-11738 follow-up: the fix guide opens only when the visitor presses "See how to fix" (the banner, or the dns-note on the one-job screen).
+        // It used to open by itself 2s after this guess. The guess comes from WebRTC addresses, not from a DNS test, and a modal that opens by
+        // itself mid-scan sits over the tiles and can open before the scan-complete dialog.
       }
     } catch (error) {
       console.error('Security check failed:', error);

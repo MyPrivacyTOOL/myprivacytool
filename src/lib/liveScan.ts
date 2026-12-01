@@ -39,13 +39,14 @@ export type LiveSnapshot = {
 export type LiveKind = "stream" | "verified";
 
 /** One read of the live view. null = try again later (network error or a busy server); "gone" = the token is invalid or expired, stop polling. */
-export async function fetchLive(token: string, kind: LiveKind = "stream"): Promise<LiveSnapshot | null | "gone"> {
+export async function fetchLive(token: string, kind: LiveKind = "stream", opening = false): Promise<LiveSnapshot | null | "gone"> {
   const base = resolveScanApiUrl();
   if (!base) return "gone";
   try {
     // The email-link key travels in a header, not the URL, so it never lands in a request log.
     const res = kind === "verified"
-      ? await recipientFetch("scan-report", `${base}/api/scan/live`, { headers: { Authorization: `Bearer ${token}` } }, [])
+      // CK-11491: `open=1` marks the read made when the page is opened; only that one can count as a report view. The read needs no click (emailLinkRead).
+      ? await recipientFetch("scan-report", `${base}/api/scan/live${opening ? "?open=1" : ""}`, { headers: { Authorization: `Bearer ${token}` } }, [], { emailLinkRead: true })
       : await recipientFetch("scan-report", `${base}/api/scan/live?t=${encodeURIComponent(token)}`, undefined, []);
     if (res.status === 401 || res.status === 403 || res.status === 503) return "gone";
     if (!res.ok) return null;

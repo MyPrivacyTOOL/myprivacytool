@@ -1,4 +1,4 @@
--- MPC-11671: assertions for migration 20261129060000_mpc_11671_removal_evidence_event_keys.sql. Throwaway database only. SYNTHETIC identities only (example.test).
+-- MPC-11671: assertions for migration 20261129090000_mpc_11671_removal_evidence_event_keys.sql. Throwaway database only. SYNTHETIC identities only (example.test).
 -- supabase/tests/run.sh has already applied the migration once (post-baseline loop). Every check RAISES on failure; the file rolls back.
 \set ON_ERROR_STOP on
 begin;
@@ -17,7 +17,7 @@ create temp table shape_before as
             from information_schema.columns where table_schema = 'public' and table_name in ('removal_evidence','removal_events')) as cols,
          (select string_agg(indexname, ',' order by indexname) from pg_indexes where schemaname = 'public' and tablename like 'removal\_%') as idx,
          (select string_agg(conname, ',' order by conname) from pg_constraint where conrelid::regclass::text like 'public.removal\_%') as cons;
-\i supabase/migrations/20261129060000_mpc_11671_removal_evidence_event_keys.sql
+\i supabase/migrations/20261129090000_mpc_11671_removal_evidence_event_keys.sql
 select pg_temp.assert((select b.cols is not distinct from (select string_agg(table_name || '.' || column_name || ':' || data_type || ':' || is_nullable, ',' order by table_name, column_name)
        from information_schema.columns where table_schema = 'public' and table_name in ('removal_evidence','removal_events')) from shape_before b), 'applying twice leaves every column as it was');
 select pg_temp.assert((select b.idx is not distinct from (select string_agg(indexname, ',' order by indexname) from pg_indexes where schemaname = 'public' and tablename like 'removal\_%') from shape_before b), 'applying twice leaves every index as it was');
@@ -44,6 +44,7 @@ insert into public.removal_tasks (id, user_id, signal_id, broker_name) values
 create temp table c as select case_id from public.removal_tasks where id = '11671000-0000-0000-0000-0000000000c1';
 grant select on c to service_role;
 
+-- PostgREST answers 23505 with HTTP 409. workers/mpt-removal/lib/db.js sends plain inserts and reads that 409 as "already stored", so the 23505 refusals below are what it relies on.
 -- ===== 4. evidence: stored, or says why it is not =====
 -- an MPC-11667 style row (no check_index, stored) is still accepted
 select pg_temp.assert(pg_temp.try_as('service_role', $q$insert into public.removal_evidence (case_id, kind, r2_key, sha256) select case_id, 'screenshot', 'k/old', repeat('a',64) from c$q$) = '', 'a legacy row is accepted');

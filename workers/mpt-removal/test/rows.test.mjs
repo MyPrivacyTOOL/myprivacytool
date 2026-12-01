@@ -1,5 +1,5 @@
 // MPC-11671: the row mapper and a full re-check run over in-memory tables that enforce the same rules as the SQL
-// (migrations 20261129040000 and 20261129060000). node --test, no network, no database.
+// (migrations 20261129040000 and 20261129090000). node --test, no network, no database.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { eventToRow, rowToEvent, evidenceToRow, rowToEvidence, rowToCase, casePatchToRow } from '../lib/rows.js';
@@ -55,6 +55,7 @@ test('a case is built from its task row and its events: submitted_at and checks_
   assert.equal(c.checks_done, 1);
   assert.equal(rowToCase(task, []).checks_done, 0);
   assert.equal(rowToCase(task, []).submitted_at, null);
+  assert.deepEqual(casePatchToRow({ state: 'found', listing_url: 'https://x.test/a', discovery_method: 'search_api', checks_done: 0 }), { state: 'found', listing_url: 'https://x.test/a', discovery_method: 'search_api' }); // MPC-11670
   assert.deepEqual(casePatchToRow({ state: 'removed', checks_done: 3, last_checked_at: 'x', next_check_at: null, last_error: null }), { state: 'removed', next_check_at: null, last_error: null });
 });
 

@@ -4,20 +4,20 @@
     "description": "Discover what data brokers know about you in 3 minutes. See your location, device, ISP, and 8+ data points detected without asking. Free privacy scan."
   },
   "/scan": {
-    "title": "Free Data Exposure Scan | MyPrivacyTOOL",
+    "title": "Free Privacy Scan | MyPrivacyTOOL",
     "description": "Run a free scan to see what data brokers and the open internet may know about you, then get step-by-step guides to remove it."
   },
   "/report": {
-    "title": "Your Privacy Exposure Report | MyPrivacyTOOL",
-    "description": "See your personal privacy exposure score and a prioritised list of what to fix first."
+    "title": "Your Privacy Report | MyPrivacyTOOL",
+    "description": "See your privacy score and a prioritised list of what to fix first."
   },
   "/business": {
-    "title": "Employee Privacy Protection for Business | MyPrivacyTOOL",
-    "description": "Protect your team from data broker exposure and social engineering. Request a business privacy assessment from MyPrivacyTOOL."
+    "title": "Employee Privacy Checks for Business | MyPrivacyTOOL",
+    "description": "See where your team's personal data is listed by data brokers. Request a business privacy assessment from MyPrivacyTOOL."
   },
   "/enterprise": {
-    "title": "Enterprise Privacy Exposure Monitoring | MyPrivacyTOOL",
-    "description": "Enterprise-grade monitoring and removal of employee data broker exposure, with Hong Kong, Singapore and Australia coverage. Book a demo."
+    "title": "Enterprise Employee Privacy Checks | MyPrivacyTOOL",
+    "description": "Find where your employees' personal data is listed by data brokers, with opt-out guides for Hong Kong, Singapore and Australia. Book a demo."
   },
   "/start": {
     "title": "Start Your Free Privacy Scan | MyPrivacyTOOL",
@@ -33,15 +33,15 @@
   },
   "/blog": {
     "title": "Privacy Blog: Data Brokers, Opt-Outs & Digital Footprint | MyPrivacyTOOL",
-    "description": "Practical guides on data brokers, digital footprints, AI training data and how to take back control of your personal information."
+    "description": "Practical guides on data brokers, digital footprints, AI training data and how to opt out of what you don't want shared."
   },
   "/opt-out-guides": {
     "title": "Opt-Out Guides: Hong Kong, Singapore, Australia & US | MyPrivacyTOOL",
     "description": "Step-by-step opt-out guides for data brokers, people-search sites and marketing lists, with a focus on Hong Kong, Singapore and Australia plus major US brokers."
   },
   "/am-i-exposed": {
-    "title": "Am I Exposed? Free Exposure Check | MyPrivacyTOOL",
-    "description": "Free exposure check: find out which data brokers, people-search sites and marketing lists may hold your personal information, then remove yourself with step-by-step guides."
+    "title": "Am I Exposed? Free Privacy Check | MyPrivacyTOOL",
+    "description": "Free privacy check: find out which data brokers, people-search sites and marketing lists may hold your personal information, then remove yourself with step-by-step guides."
   },
   "/privacy": {
     "title": "Privacy Policy | MyPrivacyTOOL",
@@ -85,7 +85,7 @@
   },
   "/pricing": {
     "title": "Pricing | MyPrivacyTOOL",
-    "description": "Free exposure scan. Paid plans to remove your data from brokers: Basic at $7.99/month, Pro at $14.99/month and Executive at $49.99/month. Add family members for $5/month each."
+    "description": "Free exposure scan. Paid plans to remove your data from brokers: Basic at $7.99/month, Pro at $14.99/month and Executive at $49.99/month."
   },
   "/about": {
     "title": "About | MyPrivacyTOOL",
