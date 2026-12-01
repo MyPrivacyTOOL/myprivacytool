@@ -68,3 +68,6 @@ The owner asked for the three rows that sat under `web` with another channel's s
 - The pairs web / connection_type (8, 289) and web / profile_links (328, 346) are no longer same-channel pairs. As rules section 12 says, the keys behind these counts came from title matching and are unverified, so the new breadth figures are not evidence.
 - Catalogue regenerated from a fresh registry pull. Published count 650; arrival mix A 251, B 266, C 82, D 51, unchanged. A re-run changes nothing.
 - 15 lines added to `write-log.jsonl` (round 7), including the 3 that revert the Channel group.
+
+## Round 8 (2026-12-01, MPC-11725): the Channel group on the three rows
+The owner approved moving the registry Channel group to match the corrected Channel Keys: 289 to SMS / Phone Call, 328 to Social Media (IG/FB/X/TikTok), 346 to WhatsApp (it had been reverted to Web Scan in round 7). Read back: 3 of 3 at target, nothing else changed; recount rows to write 0, Breadth divergence 0. The catalogue is unchanged (it follows the Channel Key, not this field), published 650. 3 lines added to `write-log.jsonl` (round 8).

@@ -24,6 +24,8 @@ create temp table shape_before as
 -- re-applying 040000 puts ITS mpt_scan_is_kept (open = state not removed / still_listed) back; the chain's last word is 20261129100000 (decision 7, is_open), so apply it again
 -- and let every later purge assertion in this file run against the function that is actually the end of the chain.
 \i supabase/migrations/20261129100000_mpc_11667c_removal_spine_reconcile.sql
+-- and 20261201140000 (MPC-11667f) is the chain's real last word on mpt_scan_is_kept: apply it too, so section 8 runs against the function production would have
+\i supabase/migrations/20261201140000_mpc_11667f_scan_hold_needs_authorisation.sql
 select pg_temp.assert((select b.cols is not distinct from
     (select string_agg(table_name || '.' || column_name || ':' || data_type || ':' || is_nullable || ':' || coalesce(column_default, ''), ',' order by table_name, column_name)
        from information_schema.columns where table_schema = 'public' and table_name in ('removal_tasks','removal_evidence','removal_events','removal_authorisations'))
@@ -176,6 +178,8 @@ select pg_temp.assert((select count(*) = 2 from public.removal_events), 'and lea
 
 -- ===== 9. backfill of rows written by the manual flow (MPC-6677), proved by taking the new columns away and applying the migration again =====
 savepoint legacy;
+-- MPC-11671: the standalone trigger reads columns this section drops to rebuild a legacy table; on live it was created after them. Drop it here (rolled back with the savepoint).
+drop trigger if exists removal_tasks_standalone on public.removal_tasks;
 drop table public.removal_evidence, public.removal_events, public.removal_authorisations;
 alter table public.removal_tasks drop column case_id, drop column listing_url, drop column recipe_id, drop column recipe_version, drop column state,
   drop column next_check_at, drop column attempts, drop column last_error;

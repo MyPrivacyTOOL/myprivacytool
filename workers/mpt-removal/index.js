@@ -8,7 +8,7 @@ export { VERDICTS, validateRecipe, assertRecipe, runVerify } from './lib/recipe.
 export { STATES, TRANSITIONS, assertTransition, isBillableCheck, MAX_INCONCLUSIVE_CHECKS, MAX_RESUBMITS } from './lib/state.js';
 export { recordOutcome, isDisabled } from './lib/autoDisable.js';
 export { runSubmit } from './lib/run.js';
-// MPC-11671: re-check run, schedule, evidence rows and the signed receipt. Pure logic with injected ports; the receipt route is not mounted.
+// MPC-11671: re-check run, schedule, evidence rows and the signed receipt. Pure logic with injected ports; the receipt route is mounted by fetch() below (lib/receiptRoute.js).
 export { runDueRechecks, runDueRechecksIfEnabled, applyVerdict, decideNext, RECHECKABLE_STATES } from './lib/recheck.js';
 export { removalEnabled } from './lib/flag.js';
 export { nextCheckAt, nextCheckAfter, recheckDates } from './lib/schedule.js';
@@ -22,10 +22,13 @@ export { runScheduled } from './lib/scheduled.js';
 export { smokeEnabled, smokeQueue, smokeEmail } from './lib/smoke.js';
 
 import { runScheduled } from './lib/scheduled.js';
+import { routeReceipt } from './lib/receiptRoute.js';
+export { receiptToken, receiptTokenValid, routeReceipt } from './lib/receiptRoute.js';
 
 export default {
-  async fetch() {
-    return new Response('mpt-removal is not live', { status: 404 });
+  // MPC-11671: the only route is GET /receipt/<case_id>.<token> (lib/receiptRoute.js), closed unless REMOVAL_ENABLED is "true" and the token matches. Everything else is 404.
+  async fetch(request, env) {
+    return (await routeReceipt(request, env)) ?? new Response('mpt-removal is not live', { status: 404 });
   },
   // MPC-11671: the daily re-check. No page fetcher exists in this repo yet (the browser layer is MPC-11665/MPC-11666), so none is passed and every run returns
   // { ran: false, reason: ... } and touches nothing. When the browser layer lands it is passed here, and REMOVAL_ENABLED stays "false" until the owner turns it on.

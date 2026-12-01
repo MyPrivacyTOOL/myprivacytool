@@ -89,6 +89,14 @@ run("RestCaseStore against PostgREST + Postgres", () => {
     const ok = await s.updateCase(c.id, { identityLevel: "verified", linkedSubjectId: "u1", tenantId: "t1" }, now);
     expect(ok.linkedSubjectId).toBe("u1");
   });
+  it("stores the triage result on the case, and the database refuses an unknown category or a triage owner over 40 characters (MPC-9783)", async () => {
+    const s = store(); const c = (await s.createCaseFromEvent(ev(), init())).case;
+    expect(c.triageCategory).toBeUndefined();
+    const u = await s.updateCase(c.id, { triageCategory: "unsubscribe_by_reply", triageKind: "opt_out", triageQueue: "priority", triageUrgency: "high", triageOwner: "chris", triageAt: now }, now);
+    expect(u.triageCategory).toBe("unsubscribe_by_reply"); expect(u.triageQueue).toBe("priority"); expect(u.triageOwner).toBe("chris");
+    await expect(s.updateCase(c.id, { triageCategory: "discard" as never }, now)).rejects.toThrow();
+    await expect(s.updateCase(c.id, { triageOwner: "x".repeat(41) }, now)).rejects.toThrow();
+  });
   it("receipts upsert by (case, key): the write-ahead 'unknown' is replaced, never duplicated", async () => {
     const s = store(); const c = (await s.createCaseFromEvent(ev(), init())).case;
     const base = { caseId: c.id, tool: "t", idempotencyKey: "k1", policyVersion: "p", costUnits: 0, at: now };
