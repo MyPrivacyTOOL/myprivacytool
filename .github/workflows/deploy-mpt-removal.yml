@@ -4,7 +4,7 @@ name: Deploy mpt-removal Worker
 # alias that Chris creates in the Cloudflare dashboard first (see workers/mpt-removal/wrangler.toml); until they exist `wrangler deploy` fails, which is the safe outcome.
 # Needs repo secrets CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID (same as the other deploys).
 # Secrets: this workflow copies ONLY SERPAPI_API_KEY (Free plan key) from the GitHub secret of the same name. every other name in workers/mpt-removal/EXPECTED_SECRETS.txt (the Supabase service-role key,
-# the report-signing key, the receipt token secret, and SUPABASE_URL where the Worker needs it) is set by hand with `wrangler secret put` (a human moves those keys, never a workflow). REMOVAL_ENABLED and SMOKE_ENABLED stay "false" (wrangler.toml); this does not switch anything on.
+# the report-signing key, the receipt token secret, and SUPABASE_URL where the Worker needs it) is set by hand with `wrangler secret put` (a human moves those keys, never a workflow). This workflow does not change any switch. wrangler.toml sets REMOVAL_ENABLED "true" (Chris's instruction, #1034) and SMOKE_ENABLED "false"; with REMOVAL_ENABLED on, the daily re-check cron starts running once deployed, but it does nothing until the Supabase secrets are set and a page fetcher is passed in (lib/scheduled.js).
 
 on:
   workflow_dispatch:
