@@ -31,7 +31,7 @@ export default {
     return (await routeReceipt(request, env)) ?? new Response('mpt-removal is not live', { status: 404 });
   },
   // MPC-11671: the daily re-check. No page fetcher exists in this repo yet (the browser layer is MPC-11665/MPC-11666), so none is passed and every run returns
-  // { ran: false, reason: ... } and touches nothing. When the browser layer lands it is passed here, and REMOVAL_ENABLED stays "false" until the owner turns it on.
+  // { ran: false, reason: ... } and touches nothing. When the browser layer lands it is passed here. REMOVAL_ENABLED is "true" (since 2026-12-01) but a run still needs the database secrets and a fetcher.
   async scheduled(event, env, ctx) {
     ctx.waitUntil(
       runScheduled(env, { now: new Date(event?.scheduledTime ?? Date.now()) })
