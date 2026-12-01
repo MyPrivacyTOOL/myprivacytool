@@ -76,7 +76,7 @@ const DeviceDemo = () => {
   const requestMotionPermission = async () => {
     if ("requestPermission" in DeviceMotionEvent) {
       try {
-        const permission = await (DeviceMotionEvent as any).requestPermission();
+        const permission = await (DeviceMotionEvent as unknown as { requestPermission: () => Promise<string> }).requestPermission();
         setPermissionStatus(permission);
         addLog(`Permission request: ${permission}`);
 
@@ -133,10 +133,10 @@ const DeviceDemo = () => {
   // Attach orientation listener
   useEffect(() => {
     const handleOrientationChange = () => {
-      const screen = window.screen as any;
+      const screen = window.screen as { orientation?: { type?: OrientationData["type"]; angle?: number } };
       const type =
         screen.orientation?.type ||
-        ((window.innerWidth > window.innerHeight ? "landscape" : "portrait") + "-primary");
+        (`${window.innerWidth > window.innerHeight ? "landscape" : "portrait"}-primary` as const);
       const angle = screen.orientation?.angle || 0;
 
       setOrientation({ type, angle });

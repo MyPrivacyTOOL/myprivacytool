@@ -53,9 +53,13 @@ One-time repository setting (cannot be done from a workflow file; needs a repo a
 
 Until step 3 is done CI reports status but GitHub does not *enforce* it.
 
-Known gap: `npm run lint` on `main` has ~20 pre-existing errors in untouched source files. The CI `lint` job
-runs the full lint as informational (`continue-on-error`) and blocks only on `npm run lint:tests` and the
-typecheck. Clear the backlog, then drop `continue-on-error`.
+Known gap (MPC-11963): `npm run lint` still reports one error, the direct `fetch` in
+`shared/signed-report/timestamp.ts`, which needs a registered recipient key (MPC-9884). The CI `lint` job runs the
+full lint as informational (`continue-on-error`) and blocks only on `npm run lint:tests` and the typecheck. That is
+why a red full lint does not fail the run. Making it blocking is an owner decision.
+
+The `e2e` job runs as 4 parallel shards (`--shard=N/4`). Playwright splits the ordered test list, so a shard can
+hold only one project; the 4 together run every desktop and mobile test.
 
 ## 3. Deploy safety
 

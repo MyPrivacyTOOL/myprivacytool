@@ -9,7 +9,7 @@ describe("consent text (wording A)", () => {
     expect(c.plain).toContain("we delete your personal record 7 days after your report is delivered");
     expect(c.plain).toMatch(/Pressing Scan me means you agree\.$/);
     expect(c.link).toBe("who saw what");
-    expect(c.plain).not.toMatch(/[\[\]{}]/);
+    expect(c.plain).not.toMatch(/[[\]{}]/);
   });
   it("N comes from config: 24 hours renders as 1 day, 36 as hours", () => {
     expect(renderConsent("en", 24).plain).toContain("1 day after");

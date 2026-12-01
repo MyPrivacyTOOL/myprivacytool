@@ -10,6 +10,9 @@ const executablePath = process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH; // optio
 export default defineConfig({
   testDir: "./e2e",
   fullyParallel: true,
+  // MPC-11963: the default is half the cores (2 on the CI runner). The longest tests mostly wait on the app's own reveal timers, so CI uses one
+  // worker per core. Local runs keep Playwright's default.
+  workers: process.env.CI ? "100%" : undefined,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
   reporter: process.env.CI ? [["list"], ["html", { open: "never" }]] : "list",
