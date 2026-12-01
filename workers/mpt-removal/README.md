@@ -15,7 +15,7 @@ Recipe engine for automated broker removal. **Not deployed, F4 stays `planned`.*
 Rules: no CAPTCHA solving, no login automation, no ID upload, no proxy rotation. A wall means `needsHuman` with a reason code and stop.
 
 ## The daily re-check (MPC-11671)
-`index.js` has a `scheduled` handler (cron `17 3 * * *` in `wrangler.toml`). It calls `lib/scheduled.js`, which starts a run only when ALL of these hold, and otherwise does nothing and returns why:
+`index.js` has a `scheduled` handler. No cron is set in `wrangler.toml` today (the account is at the Workers Free limit of 5 cron triggers, see the comment there), so it never fires until a slot is freed. It calls `lib/scheduled.js`, which starts a run only when ALL of these hold, and otherwise does nothing and returns why:
 1. `REMOVAL_ENABLED` is the exact string `"true"` (`"true"` in `wrangler.toml` since 2026-12-01, switched on by Chris; set `"false"` and deploy to turn it off).
 2. `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` are set (secrets, set at deploy, never in the repo).
 3. A page fetcher was passed. **None exists yet** (the browser layer is MPC-11665 / MPC-11666), so today every run returns `{ ran: false, reason: "no_page_fetcher" }` and touches nothing. This is deliberate: without a fetcher every check would be recorded as `unknown`, and three in a row send a real case to `human_required`.
