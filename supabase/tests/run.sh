@@ -130,8 +130,8 @@ echo "== removal evidence and event keys: a row that says why it has no stored c
 psql_ "$TEST_URL" -At -f supabase/tests/mpc-11671-removal-evidence-event-keys.test.sql
 echo "== removal spine: outcome vocabulary, two-signal removed, evidence reference, capped retention (MPC-11667c)"
 psql_ "$TEST_URL" -At -f supabase/tests/mpc-11667c-removal-spine.test.sql
-echo "== retention: identifiers on the case, the scan purges once the case is submitted, the case survives it (MPC-11671, decision 7 section 2.4)"
-psql_ "$TEST_URL" -At -f supabase/tests/mpc-11671-retention-case-identifiers.test.sql
+echo "== removal retention: no name; hold a scan only before submission, with an authorisation, capped at 30 days; the case survives the purge (MPC-11667h; the MPC-11671 test is in supabase/tests/superseded/)"
+psql_ "$TEST_URL" -At -f supabase/tests/mpc-11667h-removal-retention.test.sql
 echo "== an open case holds a free scan only with a signed authorisation (MPC-11667f)"
 psql_ "$TEST_URL" -At -f supabase/tests/mpc-11667f-scan-hold-needs-authorisation.test.sql
 echo "== plans per-case shape and the charge gate: only a two-signal removed is billable (MPC-11660)"

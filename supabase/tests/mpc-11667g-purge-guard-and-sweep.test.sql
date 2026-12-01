@@ -6,12 +6,16 @@ create or replace function pg_temp.assert(cond boolean, msg text) returns void l
   $$ begin if cond is distinct from true then raise exception 'ASSERTION FAILED: %', msg; end if; end $$;
 
 -- ===== 1. applying again is clean; access is service_role only; the sweep is safe by default =====
+-- 150000 applies cleanly twice; 20261201160000 (MPC-11667h) then narrows its purge guard, and the rest of this file tests that final one
+\i supabase/migrations/20261201150000_mpc_11667g_purge_guard_and_closed_case_sweep.sql
+\i supabase/migrations/20261201150000_mpc_11667g_purge_guard_and_closed_case_sweep.sql
+\i supabase/migrations/20261201160000_mpc_11667h_removal_retention_reconcile.sql
 create temp table fn_before as
   select (select prosrc from pg_proc where oid = 'public.mpt_purge_free_records(boolean, interval)'::regprocedure) as purge_fn,
          (select prosrc from pg_proc where oid = 'public.mpt_sweep_closed_case_users(boolean, interval)'::regprocedure) as sweep_fn;
-\i supabase/migrations/20261201150000_mpc_11667g_purge_guard_and_closed_case_sweep.sql
-\i supabase/migrations/20261201150000_mpc_11667g_purge_guard_and_closed_case_sweep.sql
+\i supabase/migrations/20261201160000_mpc_11667h_removal_retention_reconcile.sql
 select pg_temp.assert((select b.purge_fn is not distinct from (select prosrc from pg_proc where oid = 'public.mpt_purge_free_records(boolean, interval)'::regprocedure) from fn_before b), 'applying twice leaves the purge function as it was');
+select pg_temp.assert((select (length(prosrc) - length(replace(prosrc, 'removal_authorisations au', ''))) / length('removal_authorisations au') = 2 from pg_proc where oid = 'public.mpt_purge_free_records(boolean, interval)'::regprocedure), 'MPC-11667h: both guards require a signed authorisation');
 select pg_temp.assert((select b.sweep_fn is not distinct from (select prosrc from pg_proc where oid = 'public.mpt_sweep_closed_case_users(boolean, interval)'::regprocedure) from fn_before b), 'applying twice leaves the sweep as it was');
 select pg_temp.assert((select (length(prosrc) - length(replace(prosrc, 't.is_open', ''))) / length('t.is_open') = 2 from pg_proc where oid = 'public.mpt_purge_free_records(boolean, interval)'::regprocedure), 'the open-case guard is in both places in the purge: the dry-run count and the delete');
 select pg_temp.assert(not has_function_privilege('anon', 'public.mpt_sweep_closed_case_users(boolean, interval)', 'EXECUTE') and not has_function_privilege('authenticated', 'public.mpt_sweep_closed_case_users(boolean, interval)', 'EXECUTE'), 'anon and authenticated cannot run the sweep');
@@ -23,21 +27,27 @@ do $$ begin
   begin perform public.mpt_sweep_closed_case_users(true, null); raise exception 'ASSERTION FAILED: a null grace period was accepted'; exception when raise_exception then if sqlerrm like 'ASSERTION FAILED%' then raise; end if; end;
 end $$;
 
--- ===== 2. the purge guard: three free people, each with ONE overdue scan (their last) =====
--- P1: an OPEN case that has let go of its scan (submitted, identifiers stored: the 1007 trigger detaches it). P2: only a CLOSED case. P3: no case.
+-- ===== 2. the purge guard: four free people, each with ONE overdue scan (their last) =====
+-- P1: an OPEN, AUTHORISED case past submission, so it does not hold the scan. P2: only a CLOSED case. P3: no case.
+-- P4 (MPC-11667h): an OPEN case with NO signed authorisation: it must not outlive the free-scan promise, nor keep the person's row.
 insert into public.users (id, email) values
+  ('1166a700-0000-0000-0000-000000000009', 'unauthorised.test+11667g@example.test'),
   ('1166a700-0000-0000-0000-000000000001', 'open.test+11667g@example.test'),
   ('1166a700-0000-0000-0000-000000000002', 'closed.test+11667g@example.test'),
   ('1166a700-0000-0000-0000-000000000003', 'nocase.test+11667g@example.test');
 insert into public.scans (id, user_id, email_scanned, source, report_sent_at, delivery_status, delivery_status_at) values
-  ('1166a700-0000-0000-0000-0000000000a1', '1166a700-0000-0000-0000-000000000001', 'open.test+11667g@example.test',   'web_scan', now() - interval '9 days', 'delivered', now() - interval '9 days'),
+  ('1166a700-0000-0000-0000-0000000000a9', '1166a700-0000-0000-0000-000000000009', 'unauthorised.test+11667g@example.test', 'web_scan', now() - interval '9 days', 'delivered', now() - interval '9 days'),
+  ('1166a700-0000-0000-0000-0000000000a1','1166a700-0000-0000-0000-000000000001', 'open.test+11667g@example.test',   'web_scan', now() - interval '9 days', 'delivered', now() - interval '9 days'),
   ('1166a700-0000-0000-0000-0000000000a2', '1166a700-0000-0000-0000-000000000002', 'closed.test+11667g@example.test', 'web_scan', now() - interval '9 days', 'delivered', now() - interval '9 days'),
   ('1166a700-0000-0000-0000-0000000000a3', '1166a700-0000-0000-0000-000000000003', 'nocase.test+11667g@example.test', 'web_scan', now() - interval '9 days', 'delivered', now() - interval '9 days');
 insert into public.signals (id, scan_id, category, signal_type, severity, data_source) values
   ('1166a700-0000-0000-0000-0000000000b1', '1166a700-0000-0000-0000-0000000000a1', 'broker', 'synthetic', 'low', 'synthetic'),
-  ('1166a700-0000-0000-0000-0000000000b2', '1166a700-0000-0000-0000-0000000000a2', 'broker', 'synthetic', 'low', 'synthetic');
-insert into public.removal_tasks (id, user_id, signal_id, broker_name, state, listing_url, subject_name, subject_city, subject_email_hash) values
-  ('1166a700-0000-0000-0000-0000000000c1', '1166a700-0000-0000-0000-000000000001', '1166a700-0000-0000-0000-0000000000b1', 'Spokeo', 'submitted', 'https://example.test/p1', 'Pat Testperson', 'Springfield', repeat('a', 64));
+  ('1166a700-0000-0000-0000-0000000000b2', '1166a700-0000-0000-0000-0000000000a2', 'broker', 'synthetic', 'low', 'synthetic'),
+  ('1166a700-0000-0000-0000-0000000000b9', '1166a700-0000-0000-0000-0000000000a9', 'broker', 'synthetic', 'low', 'synthetic');
+insert into public.removal_tasks (id, user_id, signal_id, broker_name, state) values
+  ('1166a700-0000-0000-0000-0000000000c9', '1166a700-0000-0000-0000-000000000009', '1166a700-0000-0000-0000-0000000000b9', 'Spokeo', 'queued');
+insert into public.removal_tasks (id, user_id, signal_id, broker_name, state, listing_url, subject_city, subject_email_hash) values
+  ('1166a700-0000-0000-0000-0000000000c1', '1166a700-0000-0000-0000-000000000001', '1166a700-0000-0000-0000-0000000000b1', 'Spokeo', 'submitted', 'https://example.test/p1', 'Springfield', repeat('a', 64));
 insert into public.removal_tasks (id, user_id, signal_id, broker_name, state) values
   ('1166a700-0000-0000-0000-0000000000c2', '1166a700-0000-0000-0000-000000000002', '1166a700-0000-0000-0000-0000000000b2', 'Spokeo', 'queued');
 update public.removal_tasks set is_open = false, closed_at = now(), closed_reason = 'cancelled' where id = '1166a700-0000-0000-0000-0000000000c2';
@@ -45,16 +55,16 @@ insert into public.removal_authorisations (user_id, case_id, jurisdiction, scope
   select user_id, case_id, 'HK', 'discovery, removal', repeat('b', 64), now() from public.removal_tasks where id = '1166a700-0000-0000-0000-0000000000c1';
 insert into public.removal_evidence (case_id, kind, r2_key, sha256)
   select case_id, 'screenshot', 'removal/11667g/p1.png', repeat('c', 64) from public.removal_tasks where id = '1166a700-0000-0000-0000-0000000000c1';
-select pg_temp.assert((select signal_id is null and is_open from public.removal_tasks where id = '1166a700-0000-0000-0000-0000000000c1'), 'fixture: P1''s open case let go of its scan (1007 trigger)');
-select pg_temp.assert(not exists (select 1 from public.scans s where s.id::text like '1166a700-%' and public.mpt_scan_is_kept(s)), 'fixture: no scan is held, so the purge will take all three');
+select pg_temp.assert(not exists (select 1 from public.scans s where s.id::text like '1166a700-%' and public.mpt_scan_is_kept(s)), 'fixture: no scan is held, so the purge will take all four');
 do $$
 declare r jsonb;
 begin
   r := public.mpt_purge_free_records(true);
-  perform pg_temp.assert((r->>'scans')::int = 3, 'dry run: three scans due: ' || r::text);
-  perform pg_temp.assert((r->>'users')::int = 2, 'dry run: two users would go (P2 closed case only, P3 no case), not P1 with an open case: ' || r::text);
+  perform pg_temp.assert((r->>'scans')::int = 4, 'dry run: four scans due: ' || r::text);
+  perform pg_temp.assert((r->>'users')::int = 3, 'dry run: three users would go (P2 closed case only, P3 no case, P4 unauthorised case), not P1 with an authorised open case: ' || r::text);
   r := public.mpt_purge_free_records(false);
-  perform pg_temp.assert((r->>'scans')::int = 3 and (r->>'users')::int = 2, 'purge: three scans, two users: ' || r::text);
+  perform pg_temp.assert((r->>'scans')::int = 4 and (r->>'users')::int = 3, 'purge: four scans, three users: ' || r::text);
+  perform pg_temp.assert(not exists (select 1 from public.users where id = '1166a700-0000-0000-0000-000000000009') and not exists (select 1 from public.removal_tasks where id = '1166a700-0000-0000-0000-0000000000c9'), 'MPC-11667h: P4 and the unauthorised case are gone: it did not outlive the free-scan promise');
   perform pg_temp.assert(exists (select 1 from public.users where id = '1166a700-0000-0000-0000-000000000001'), 'P1 (open case) kept their user row');
   perform pg_temp.assert(exists (select 1 from public.removal_tasks where id = '1166a700-0000-0000-0000-0000000000c1' and is_open and signal_id is null), 'P1''s open case survived');
   perform pg_temp.assert(exists (select 1 from public.removal_evidence where r2_key = 'removal/11667g/p1.png'), 'and its evidence');

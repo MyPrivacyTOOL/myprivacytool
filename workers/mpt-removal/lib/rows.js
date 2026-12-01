@@ -7,7 +7,7 @@
 //   evidence-> removal_evidence    artifact -> kind, plus id, check_index, phase, missing_reason, source_url; r2_key and sha256 may be null
 //   case    <- removal_tasks       submitted_at and checks_done are NOT columns: they come from the event log (see rowToCase)
 //   patch   -> removal_tasks       only state, next_check_at, last_error, attempts are columns (MPC-11670 adds listing_url and discovery_method for a found case;
-//                                  MPC-11671 section 2.4 adds subject_name, subject_city, subject_email_hash, built by lib/subject.js). The closure columns are never in a patch.
+//                                  MPC-11667h adds subject_city and subject_email_hash, built by lib/subject.js; no name is stored). The closure columns are never in a patch.
 
 export const SIGNAL_SEPARATOR = '+';
 
@@ -100,7 +100,7 @@ export function rowToCase(task, events) {
     submitted_at: submitted.length ? new Date(Math.min(...submitted)).toISOString() : null,
     checks_done: checks.length ? Math.max(...checks) : 0,
     // decision 7, 2.4: what the re-check needs to recognise the person, kept on the case (null until stored). The email is a hash only.
-    subject: task.subject_name || task.subject_city || task.subject_email_hash ? { full_name: task.subject_name ?? null, city: task.subject_city ?? null, email_hash: task.subject_email_hash ?? null } : null,
+    subject: task.subject_city || task.subject_email_hash ? { city: task.subject_city ?? null, email_hash: task.subject_email_hash ?? null } : null, // no name is stored (MPC-11667h)
     attempts: Number.isInteger(task.attempts) ? task.attempts : 0, // resubmits used (decision 7: still_listed retries at most three times)
     unknown_streak: unknownStreak(events), // consecutive inconclusive checks, DERIVED from the log (decision 7: three go to human_required)
   };
@@ -109,6 +109,6 @@ export function rowToCase(task, events) {
 /** The run's patch has a few fields that are derived, not stored; keep only the real removal_tasks columns. */
 export function casePatchToRow(patch) {
   const out = {};
-  for (const k of ['state', 'next_check_at', 'last_error', 'attempts', 'listing_url', 'discovery_method', 'subject_name', 'subject_city', 'subject_email_hash']) if (k in patch) out[k] = patch[k];
+  for (const k of ['state', 'next_check_at', 'last_error', 'attempts', 'listing_url', 'discovery_method', 'subject_city', 'subject_email_hash']) if (k in patch) out[k] = patch[k];
   return out;
 }
