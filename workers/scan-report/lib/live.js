@@ -124,7 +124,8 @@ export async function handleLive(env, request, origin, json, { allowedOrigins, l
     if (opening && owner && confirmed && scan[0]?.report_status === 'sent') await markReportViewed(sb, scanId, { isTest: isTestAddress(owner) });
     const entitlements = owner ? await getEntitlements(sb, { email: owner }) : null;
     const broker_panel = buildBrokerPanel(listings, { pasteAvailable: listingCheckEnabled(env), entitlements, basicPrice: await loadBasicPrice() });
-    return json({ items, done: items.length >= enabledEmailHexagonIds(env).length, report_sent: scan[0]?.report_status === 'sent', verified,
+    const expected = enabledEmailHexagonIds(env).length;   // CK-11643: the page's progress bar shows finished out of this
+    return json({ items, expected, done: items.length >= expected, report_sent: scan[0]?.report_status === 'sent', verified,
       ...(gate ? { confirm_required: confirmRequired, confirmed } : {}), ...(listings ? { listings } : {}), broker_panel });
   } catch (e) {
     console.error('live read failed:', String(e).replace(/\S+@\S+/g, '[email]'));
