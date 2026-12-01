@@ -348,7 +348,7 @@ const Pricing = () => {
         </section>
 
         <p className="mt-8 text-xs text-muted-foreground">
-          Prices are in US dollars. See our <Link to="/terms" className="underline">Terms</Link> and{" "}
+          Monthly plan prices are in US dollars. Removal prices are in Hong Kong dollars. See our <Link to="/terms" className="underline">Terms</Link> and{" "}
           <Link to="/privacy" className="underline">Privacy Policy</Link>.
         </p>
         <p className="text-muted-foreground text-sm mt-2" data-testid="pricing-eligibility">
