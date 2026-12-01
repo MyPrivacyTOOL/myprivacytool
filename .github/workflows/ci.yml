@@ -213,10 +213,16 @@ jobs:
         run: npx wrangler pages functions build functions --outdir "$RUNNER_TEMP/pages-functions"
 
   e2e:
-    name: E2E (Playwright, desktop + mobile)
+    # MPC-11963: split into 4 parallel shards. A shard splits the TEST LIST, not the projects: all 4 together run every desktop and mobile test.
+    # `CI gate` reads needs.e2e.result, which is "success" only when all 4 succeed.
+    name: E2E (Playwright, desktop + mobile) ${{ matrix.shard }}/4
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -231,18 +237,18 @@ jobs:
       - name: Install Chromium
         run: npx playwright install --with-deps chromium
       - name: Run E2E against the production build
-        run: npm run test:e2e
+        run: npm run test:e2e -- --shard=${{ matrix.shard }}/4
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: enterprise-screenshots
+          name: enterprise-screenshots-${{ matrix.shard }}
           path: e2e-screenshots
           if-no-files-found: ignore
           retention-days: 7
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
-          name: playwright-report
+          name: playwright-report-${{ matrix.shard }}
           path: |
             playwright-report
             test-results
