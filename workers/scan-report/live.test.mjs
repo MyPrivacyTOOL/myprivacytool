@@ -56,6 +56,13 @@ const warn = console.error; console.error = () => {};
 check((await run(get(fresh), { sb: { select: async () => { throw new Error('db down for a@b.com'); } } })).status === 503, 'database error => 503, not a crash');
 console.error = warn;
 
+// ---- CK-11643: the live answer says how many checks to expect, so the page's progress bar has a real total
+{
+  const res = await run(get(await makeLiveToken(env, ID)), { sb: { select: async (p) => (p.startsWith('signals?') ? rows : [{ report_status: 'pending' }]) } });
+  const body = await res.json();
+  check(Number.isInteger(body.expected) && body.expected > 0 && body.done === body.items.length >= body.expected, 'live answer: expected checks, and done means that many are in');
+}
+
 // ---- CK-11491: the first report view after the report went out is kept once, and counted anonymously
 {
   const verifyToken = new URL((await makeLiveLink(env, ID)).replace('#v=', '?v=')).searchParams.get('v');

@@ -67,3 +67,13 @@ test('the Worker exports a scheduled handler that does not throw and does not fe
   assert.equal(waits.length, 1);
   assert.equal((await worker.fetch()).status, 404);
 });
+
+test('one run never asks for more cases than the slowest recipe\'s per-hour rate limit, however large the limit passed', async () => {
+  const { maxCasesPerRun } = await import('../lib/scheduled.js');
+  const { RECIPES } = await import('../recipes/index.js');
+  assert.equal(maxCasesPerRun(), Math.min(...Object.values(RECIPES).map((r) => r.rateLimitPerHour)));
+  assert.ok(maxCasesPerRun() >= 1 && maxCasesPerRun() <= 600);
+  const r = recorder([]);
+  await runScheduled(ON, { now: NOW, fetchPage, fetchImpl: r.fetchImpl, limit: 500 });
+  assert.match(r.calls[0].url, new RegExp(`limit=${maxCasesPerRun()}(&|$)`));
+});

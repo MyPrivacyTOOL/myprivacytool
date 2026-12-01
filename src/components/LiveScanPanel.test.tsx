@@ -150,4 +150,60 @@ describe("LiveScanPanel", () => {
     expect(calls[1]).toMatch(/\/api\/scan\/live\?open=1$/);   // the first read that succeeds
     for (const u of calls.slice(2)) expect(u).toMatch(/\/api\/scan\/live$/);
   });
+
+  // CK-11643: the green progress bar.
+  const answer = (items: unknown[], extra: Record<string, unknown> = {}) => ({ ok: true, status: 200, json: async () => ({ items, expected: 3, done: false, report_sent: false, ...extra }) }) as unknown as Response;
+  const bar = () => screen.getByRole("progressbar", { name: "Scan progress" });
+  const label = () => screen.getByTestId("scan-progress-label").textContent ?? "";
+
+  it("progress bar: there at once, then finished out of expected, full only when the server says done", async () => {
+    stubFetch(answer([NAME]), answer([NAME, PROV, PROF]), answer([NAME, PROV, PROF], { done: true }));
+    render(<LiveScanPanel token="t" />);
+    expect(bar().getAttribute("aria-valuenow")).toBeNull();   // nothing known yet: no number is claimed
+    expect(label()).toMatch(/^Opening your results\./);
+    await advance(1100);
+    expect(bar().getAttribute("aria-valuenow")).toBe("33");
+    expect(label()).toContain("1 of 3 checks finished");
+    await advance(3000);
+    expect(bar().getAttribute("aria-valuenow")).toBe("99");   // all rows in, but the server has not said done
+    await advance(3000);
+    expect(bar().getAttribute("aria-valuenow")).toBe("100");
+    expect(label()).toBe("All checks finished. Next: your report email.");
+    expect(screen.getByTestId("live-scan").textContent).not.toContain("%");
+  });
+
+  it("progress bar: time alone never moves it, and silence is said after 15 seconds", async () => {
+    const down = { ok: false, status: 500, json: async () => ({}) } as unknown as Response;
+    stubFetch(answer([NAME]), down);
+    render(<LiveScanPanel token="t" />);
+    await advance(1100);
+    await advance(12000);
+    expect(bar().getAttribute("aria-valuenow")).toBe("33");
+    expect(label()).not.toMatch(/No answer/);
+    await advance(5000);
+    expect(label()).toMatch(/^No answer for 15 seconds\. Still trying\./);
+    expect(screen.getAllByText(/No answer for 15 seconds/)).toHaveLength(1);
+    expect(bar().getAttribute("aria-valuenow")).toBe("33");
+  });
+
+  it("progress bar: waiting for the confirm click is named, and the bar says the page stopped after it gives up", async () => {
+    stubFetch(answer([NAME], { confirm_required: true, confirmed: false }));
+    const a = render(<LiveScanPanel token="11111111-1111-4111-8111-111111111111.1799999999999.sig_value" kind="verified" />);
+    await advance(1100);
+    expect(label()).toBe("Waiting for you: press \u201cYes, this is my email\u201d.");
+    expect(screen.getByRole("button", { name: "Yes, this is my email" })).toBeTruthy();
+    a.unmount();
+    stubFetch({ ok: false, status: 500, json: async () => ({}) } as unknown as Response);
+    render(<LiveScanPanel token="t" />);
+    await advance(1000 + 100 * 3000 + 2000);
+    expect(label()).toBe("This screen has stopped checking. Look for our email in your inbox.");
+  });
+
+  it("progress bar: gone when the link has expired", async () => {
+    stubFetch({ ok: false, status: 401, json: async () => ({}) } as unknown as Response);
+    render(<LiveScanPanel token="t" />);
+    await advance(1100);
+    expect(screen.queryByRole("progressbar")).toBeNull();
+    expect(screen.getByRole("status").textContent).toMatch(/This link has expired/);
+  });
 });
