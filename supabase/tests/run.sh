@@ -352,5 +352,6 @@ psql_ "$TEST_URL" -f supabase/migrations_archive/20261108160000_mpc_9824_busines
 psql_ "$TEST_URL" -f supabase/migrations_archive/20261115000000_mpc_9824_summary_member_id.sql
 psql_ "$TEST_URL" -At -f supabase/tests/mpc-9824-business-teams.test.sql
 
-psql_ "$ADMIN_URL" -c "drop database if exists $TEST_DB"
+# KEEP_TEST_DB=1 leaves the finished database in place (the removal-postgrest workflow starts a real PostgREST on it). Unset, nothing changes: it is dropped as before.
+if [ -z "${KEEP_TEST_DB:-}" ]; then psql_ "$ADMIN_URL" -c "drop database if exists $TEST_DB"; fi
 echo "OK: Supabase integration tests passed ($rows RLS rows + schema assertions)"

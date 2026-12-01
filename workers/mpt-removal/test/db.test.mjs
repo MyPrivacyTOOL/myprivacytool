@@ -158,3 +158,13 @@ test('R2 is bound only when the EVIDENCE binding exists', () => {
   assert.equal(makePorts({ ...ENV, EVIDENCE: bucket }, { fetchPage: async () => ({}) }).evidenceBucket, bucket);
   assert.equal(typeof removalDb(ENV).call, 'function');
 });
+
+test('listDue selects the identifiers the case keeps (name, city, email hash), so a due case reaches the fetcher with a person to recognise', async () => {
+  const f = fake((c) => c.path.endsWith('removal_tasks')
+    ? { body: [{ case_id: CASE, state: 'submitted', recipe_id: 'spokeo', recipe_version: 1, listing_url: 'https://www.spokeo.com/x', next_check_at: '2026-01-15T00:00:00.000Z', attempts: 0, subject_name: 'Jane Testperson', subject_city: 'Springfield', subject_email_hash: 'a'.repeat(64) }] }
+    : { body: [{ case_id: CASE, check_index: null, to_state: 'submitted', outcome: null, created_at: '2026-01-01T00:00:00.000Z' }] });
+  const due = await ports(f).listDue('2026-02-01T00:00:00.000Z', 6);
+  const cols = f.calls[0].query.get('select').split(',');
+  for (const col of ['subject_name', 'subject_city', 'subject_email_hash']) assert.ok(cols.includes(col), col);
+  assert.deepEqual(due[0].subject, { full_name: 'Jane Testperson', city: 'Springfield', email_hash: 'a'.repeat(64) });
+});
