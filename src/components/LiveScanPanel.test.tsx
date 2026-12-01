@@ -135,4 +135,19 @@ describe("LiveScanPanel", () => {
     expect(screen.queryByText(/secret@x.com|private/)).toBeNull();
     expect(screen.getAllByRole("listitem")).toHaveLength(2);
   });
+
+  // CK-11491: only the read made when the page is opened may count as a report view.
+  it("email view: asks with open=1 only until one read succeeds, also after a failed first read", async () => {
+    const busy = { ok: false, status: 429, json: async () => ({}) } as unknown as Response;
+    stubFetch(busy, snap([NAME], true), snap([NAME], true), snap([NAME], true));
+    render(<LiveScanPanel token="11111111-1111-4111-8111-111111111111.1799999999999.sig_value" kind="verified" />);
+    await advance(1100);
+    await advance(3100);
+    await advance(30100);
+    await advance(30100);
+    expect(calls.length).toBeGreaterThanOrEqual(4);
+    expect(calls[0]).toMatch(/\/api\/scan\/live\?open=1$/);   // refused by a busy server: still opening
+    expect(calls[1]).toMatch(/\/api\/scan\/live\?open=1$/);   // the first read that succeeds
+    for (const u of calls.slice(2)) expect(u).toMatch(/\/api\/scan\/live$/);
+  });
 });

@@ -26,7 +26,7 @@ describe("ScanLiveView", () => {
     renderPage(<ScanLiveView />, "/scan/live");
     expect(await screen.findByText("https://gravatar.com/someone", undefined, { timeout: 4000 })).toBeTruthy();
     const [url, init] = f.mock.calls[0] as unknown as [string, RequestInit];
-    expect(url).toMatch(/\/api\/scan\/live$/);
+    expect(url).toMatch(/\/api\/scan\/live\?open=1$/);   // CK-11491: the read made when the page is opened says so
     expect((init.headers as Record<string, string>).Authorization).toBe(`Bearer ${KEY}`);
     expect(window.location.hash).toBe("");
     expect(window.location.href).not.toContain(KEY);
