@@ -18,7 +18,7 @@ import { recordOutcome } from './autoDisable.js';
 
 // What a request to each table can carry. removal_tasks and removal_evidence hold the listing URL, which usually contains the person's name (and sometimes a city).
 // removal_events is the anonymous log: codes, states and ids only. Declared in full, never trimmed to get a call through.
-const ITEMS = { removal_tasks: ['name', 'city'], removal_evidence: ['name', 'city'], removal_events: [] };
+const ITEMS = { removal_tasks: ['name', 'city'], removal_evidence: ['name', 'city'], removal_events: [], removal_authorisations: [] }; // MPC-11670: authorisations hold ids, a scope word and a document hash, no name or city
 
 const enc = encodeURIComponent;
 const HEALTH_WINDOW = 300;
