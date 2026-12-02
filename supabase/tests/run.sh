@@ -136,6 +136,8 @@ echo "== an open case holds a free scan only with a signed authorisation (MPC-11
 psql_ "$TEST_URL" -At -f supabase/tests/mpc-11667f-scan-hold-needs-authorisation.test.sql
 echo "== plans per-case shape and the charge gate: only a two-signal removed is billable (MPC-11660)"
 psql_ "$TEST_URL" -At -f supabase/tests/mpc-11660-plans-per-case-and-charge.test.sql
+echo "== Spam Shield waitlist purge: dry run by default, only rows older than the cutoff, service_role only, nothing scheduled (CK-11392)"
+psql_ "$TEST_URL" -At -f supabase/tests/ck-11392-hk-shield-waitlist-purge.test.sql
 # Real concurrency: 8 separate connections try to redeem ONE link at the same moment. Exactly one may win.
 psql_ "$TEST_URL" -c "insert into public.profile_snapshots (id, sender_id, update_id, status, scan_version, risk_version, consent, get_chat, photos, expires_at) values ('00000000-0000-0000-0000-0000000000c1', '333', 1, 'complete', 'telegram-baseline-1', 'risk-count-1', '{}', '{}', '{}', now() + interval '90 days')" \
   -c "insert into public.dashboard_links (token_hash, sender_id, snapshot_id, expires_at) values (repeat('e',64), '333', '00000000-0000-0000-0000-0000000000c1', now() + interval '15 minutes')"
